@@ -104,7 +104,7 @@ resolve_map_load_home() {
     "$HOME/Desktop/ethiopia-working-dir/worktrees/jSS7/coral-valley/jSS7/map/load"
   do
     [[ -z "$c" ]] && continue
-    if [[ -f "$c/target/map-load-9.2.8-j25.jar" ]] || [[ -f "$c/ant-classpath.txt" ]]; then
+    if compgen -G "$c/target/map-load-*-j25.jar" >/dev/null || [[ -f "$c/ant-classpath.txt" ]]; then
       echo "$(readlink -f "$c")"
       return 0
     fi
@@ -215,8 +215,12 @@ EOF
     MAP_JAR=""
     MAP_CP=""
     if [[ -n "$MAP_HOME" ]]; then
-      MAP_JAR="$MAP_HOME/target/map-load-9.2.8-j25.jar"
-      MAP_CP="$MAP_HOME/ant-classpath.txt"
+      # Whatever version the jSS7 tree was built at. Classpath: Maven's
+      # target/runtime.cp (mvn -o compile dependency:build-classpath -Dmdep.outputFile=target/runtime.cp)
+      # or the older ant-classpath.txt.
+      MAP_JAR="$(compgen -G "$MAP_HOME/target/map-load-*-j25.jar" | head -1 || true)"
+      MAP_CP="$MAP_HOME/target/runtime.cp"
+      [[ -f "$MAP_CP" ]] || MAP_CP="$MAP_HOME/ant-classpath.txt"
     fi
     EXTRA=()
     if [[ -f "$MAP_JAR" ]]; then
@@ -275,7 +279,7 @@ mise exec zulu-25 -- java \\
   -Dss7.load.msisdnPrefix=25191 \\
   -Dss7.load.origPc=2 -Dss7.load.destPc=1470 -Dss7.load.ussdSsn=8 \\
   -Dss7.load.ndialogs=30 -Dss7.load.rateLimit=1 \\
-  -cp "\$MAP_HOME/target/map-load-9.2.8-j25.jar:\$(cat \$MAP_HOME/ant-classpath.txt)" \\
+  -cp "\$(ls \$MAP_HOME/target/map-load-*-j25.jar | head -1):\$(cat \$MAP_HOME/target/runtime.cp)" \\
   org.restcomm.protocols.ss7.map.load.ussd.Client \\
   $LOAD_JSON_DIGICOM_LAB
 EOF

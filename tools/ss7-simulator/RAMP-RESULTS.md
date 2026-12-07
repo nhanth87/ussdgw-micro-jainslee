@@ -17,6 +17,19 @@ Do **not** flip Digicom routing DB for lab.
 | Ramp 50 | 50 × 60s | _pending lab_ | — | Lab only |
 | Ramp **100** | 100 × 60s | _pending lab_ | — | Lab only. Pass: live SS7, error &lt;1%, achieved≈100 MSISDN/s |
 
+## One-shot ramp on micro-jainslee 1.2.4 / jSS7 9.2.14 (2026-12-07)
+
+Lab laptop (4 cores, shared with as-node, the load client and a desktop), one gateway node,
+2 GiB heap, `*123#` → as-node `ACTION=END`, 90 s ramp + 40 s steady. Details and the
+duplicate-MO root cause: [`docs/agents/lessons.md`](../../docs/agents/lessons.md) § 2026-12-07.
+
+| Target | Date | Result | Notes |
+|--------|------|--------|-------|
+| 500 MSISDN/s | 2026-12-07 | **37,500 / 37,500** | gateway 1.17 cores |
+| 1000 MSISDN/s | 2026-12-07 | **90,000 / 90,000** | gateway 1.55 cores |
+| 1500 MSISDN/s | 2026-12-07 | **135,000 / 135,000** | gateway 2.19 cores, host 10% idle |
+| 2500 MSISDN/s | 2026-12-07 | 202,063 / 225,000 (91.7%) | host saturated; heap full; not a pass |
+
 ## How to fill after lab run
 
 ```bash
