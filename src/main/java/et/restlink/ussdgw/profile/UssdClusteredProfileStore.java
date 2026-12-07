@@ -12,12 +12,15 @@ import org.infinispan.Cache;
 import org.infinispan.configuration.cache.CacheMode;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.LongAdder;
 
 /**
  * Profile CMP store for the feature-flagged USSD application cluster.
@@ -32,6 +35,15 @@ import java.util.Set;
  * <p>Field values stay JDK-only ({@code HashMap<String,Object>}) — same contract as the
  * GMLC clustered store. This class never adds or renames a CMP field; it only moves the
  * storage of the existing {@code ussdTx}/{@code ussdUser} rows.</p>
+ *
+ * <p><b>Replication is write-behind.</b> The Profile facility never calls this store on
+ * the thread that handles a dialog: it marks the row dirty and its flusher thread calls
+ * {@link #storeBatch} about every 100 ms with the newest state of each dirty row. So a
+ * row changed several times in one cycle is replicated once, and a node that dies loses
+ * the changes of its last cycle — the peer (or the application) retries those dialogs.
+ * {@link #storeBatch} keeps that cheap: one replicated write per table for all the rows
+ * of a cycle, and no cluster or disk operation at all for a row that was created and
+ * removed inside one cycle (it was never written, so there is nothing to remove).</p>
  */
 public final class UssdClusteredProfileStore implements DurableProfileStore, AutoCloseable {
     public static final String CACHE_TX = UssdTxProfile.TABLE_NAME;
@@ -44,6 +56,10 @@ public final class UssdClusteredProfileStore implements DurableProfileStore, Aut
     private final Cache<String, HashMap<String, Object>> txCache;
     private final Cache<String, HashMap<String, Object>> userCache;
     private final boolean clustered;
+    private final LongAdder batches = new LongAdder();
+    private final LongAdder rowsWritten = new LongAdder();
+    private final LongAdder rowsRemoved = new LongAdder();
+    private final LongAdder rowsNeverWritten = new LongAdder();
 
     public UssdClusteredProfileStore(ClusterManager cluster, Path profileDir, boolean persist) {
         this.cluster = Objects.requireNonNull(cluster, "cluster");
@@ -94,6 +110,10 @@ public final class UssdClusteredProfileStore implements DurableProfileStore, Aut
         out.put("cluster.profile.persist", disk != null);
         out.put("cluster.cache.ussdTx", txCache.size());
         out.put("cluster.cache.ussdUser", userCache.size());
+        out.put("cluster.profile.batches", batches.sum());
+        out.put("cluster.profile.rowsWritten", rowsWritten.sum());
+        out.put("cluster.profile.rowsRemoved", rowsRemoved.sum());
+        out.put("cluster.profile.rowsNeverWritten", rowsNeverWritten.sum());
         return out;
     }
 
@@ -137,16 +157,61 @@ public final class UssdClusteredProfileStore implements DurableProfileStore, Aut
         }
     }
 
+    /**
+     * One flush cycle of the Profile facility: the newest state of every row that changed
+     * since the last cycle. All upserts of a table go out as one replicated write. A row
+     * removed without ever having been written — created and removed inside one cycle, the
+     * normal life of a short USSD session — costs nothing. If a write fails the exception
+     * reaches the facility, which keeps the whole cycle dirty and retries it.
+     */
     @Override
     public void storeBatch(List<ProfileMutation> mutations) {
         Objects.requireNonNull(mutations, "mutations");
+        Map<String, HashMap<String, Object>> txUpserts = new HashMap<>();
+        Map<String, HashMap<String, Object>> userUpserts = new HashMap<>();
+        List<ProfileMutation> onDisk = disk == null ? null : new ArrayList<>(mutations.size());
+        List<CompletableFuture<?>> removals = new ArrayList<>();
+        int neverWritten = 0;
         for (ProfileMutation mutation : mutations) {
+            ProfileID id = mutation.getId();
+            Cache<String, HashMap<String, Object>> cache = cache(id.getProfileTableName());
             switch (mutation.getType()) {
-                case UPSERT -> storeFields(mutation.getId(), mutation.getFields());
-                case DELETE -> remove(mutation.getId());
+                case UPSERT -> {
+                    (cache == userCache ? userUpserts : txUpserts)
+                            .put(id.getProfileName(), copyOf(mutation.getFields()));
+                    if (onDisk != null) {
+                        onDisk.add(mutation);
+                    }
+                }
+                case DELETE -> {
+                    if (!cache.containsKey(id.getProfileName())) {
+                        neverWritten++;
+                        continue;
+                    }
+                    removals.add(cache.removeAsync(id.getProfileName()));
+                    if (onDisk != null) {
+                        onDisk.add(mutation);
+                    }
+                }
                 default -> LOG.warn("ussd cluster storeBatch: unknown mutation type {}", mutation.getType());
             }
         }
+        if (!txUpserts.isEmpty()) {
+            txCache.putAll(txUpserts);
+        }
+        if (!userUpserts.isEmpty()) {
+            userCache.putAll(userUpserts);
+        }
+        if (!removals.isEmpty()) {
+            CompletableFuture.allOf(removals.toArray(CompletableFuture[]::new)).join();
+        }
+        if (onDisk != null && !onDisk.isEmpty()) {
+            disk.storeBatch(onDisk);
+        }
+        batches.increment();
+        rowsWritten.add(txUpserts.size() + userUpserts.size());
+        rowsRemoved.add(removals.size());
+        rowsNeverWritten.add(neverWritten);
     }
 
     @Override
