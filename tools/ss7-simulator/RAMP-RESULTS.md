@@ -29,6 +29,8 @@ duplicate-MO root cause: [`docs/agents/lessons.md`](../../docs/agents/lessons.md
 | 1000 MSISDN/s | 2026-12-07 | **90,000 / 90,000** | gateway 1.55 cores |
 | 1500 MSISDN/s | 2026-12-07 | **135,000 / 135,000** | gateway 2.19 cores, host 10% idle |
 | 2500 MSISDN/s | 2026-12-07 | 202,063 / 225,000 (91.7%) | host saturated; heap full; not a pass |
+| 2500 MSISDN/s, overload control on jain-slee `b45419906` | 2026-12-07 | 157,921 completed, 67,079 refused | every error a refusal; no link loss; heap 1.0 GB |
+| 1000 MSISDN/s, same build | 2026-12-07 | **90,000 / 90,000** | 0 refused |
 
 ## How to fill after lab run
 
