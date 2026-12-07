@@ -64,6 +64,14 @@ public class Ss7ApplyService {
     String mapChannelProp;
     @ConfigProperty(name = "ussd.ss7.persist-dir", defaultValue = "configs/ss7-persist")
     String ss7PersistDirProp;
+    /**
+     * ra-jss7 overload control: while the SLEE event queue is half full or more, a new
+     * incoming TC-BEGIN is refused with P-Abort "resource limitation" before the dialog is
+     * created; dialogs in progress go on. Off by default: it changes what an overloaded
+     * gateway answers (a refusal now, not a late answer the MSC has already timed out).
+     */
+    @ConfigProperty(name = "ussd.ss7.overload-control", defaultValue = "false")
+    boolean overloadControlProp;
 
     private volatile Ss7RaEndpoint ss7Endpoint;
     private volatile Ss7ResourceAdaptor ss7Ra;
@@ -256,6 +264,8 @@ public class Ss7ApplyService {
                     .ipChannelType(channel());
             ra.setConfig(cfg);
         }
+        ra.setOverloadControl(overloadControlProp);
+        LOG.info("ra-jss7 overload control={}", overloadControlProp);
         ss7Ra = ra;
         ss7Endpoint = new Ss7RaEndpoint(ra);
         if (full != null && peerRoutes != null) {

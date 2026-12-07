@@ -160,6 +160,9 @@ public class LinkStatusService {
         m.put("ss7.live", routeReady);
         m.put("ss7.raActive", raActive);
         m.put("ss7.detail", synthesizeSs7Detail(routeReady, raActive));
+        Ss7ResourceAdaptor ra = ss7Ra;
+        m.put("ss7.overloadControl", ra != null && ra.overloadControl());
+        m.put("ss7.refusedDialogs", ra == null ? 0L : ra.refusedDialogs());
         m.put("http.listen", httpListen);
         m.put("http.detail", httpDetail);
         m.put("grpc.listen", grpcListen);
