@@ -21,11 +21,11 @@ cat > "$LOCK_FILE" << 'EOF'
 # sources.lock.digicom — Digicom-ET mirrors (fallback to upstream if missing)
 # Format: <name>|<url>|<branch-or-tag>|<commit-sha>
 
-sctp|git@github.com-digicom:digicom-et/sctp.git|fix/2.27.34-write-drop|954f3bc765eb6605144a7e32fe07720a0e867146
+sctp|git@github.com-digicom:digicom-et/sctp.git|master|f444f59a734c3668bb85610e7fdf18e32265656d
 
-jss7|git@github.com-digicom:digicom-et/jss7.git|j25|00b29426ca7b27062c39b8d2cbe672c1c1d0f8a6
+jss7|git@github.com-digicom:digicom-et/jss7.git|j25|05b7d4f4b1535bfa0548286eb16a8bcd030f108f
 
-jain-slee|git@github.com-digicom:digicom-et/jain-slee.git|micro-jainslee-2|75e1bf99eca647fb13cbbf4176cf3ea80a16c558
+jain-slee|git@github.com-digicom:digicom-et/jain-slee.git|micro-jainslee-2|0795cab7157fd8d54a70f7dba157d592a6b3b5af
 
 corsac-diameter|git@github.com-digicom:digicom-et/corsac-diameter.git|diameter-parent-10.0.0-41|0bc4629186a7153ab365568c3c8d7e340c77d862
 

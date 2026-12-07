@@ -31,11 +31,11 @@
 # The commit SHA is authoritative. Branch names are documentation only and are
 # IGNORED by the verifier — a moved branch cannot silently change what we build.
 
-sctp|https://github.com/nhanth87/sctp.git|fix/2.27.34-write-drop|954f3bc765eb6605144a7e32fe07720a0e867146
+sctp|https://github.com/nhanth87/sctp.git|master|f444f59a734c3668bb85610e7fdf18e32265656d
 
-jss7|https://github.com/nhanth87/jss7.git|j25|00b29426ca7b27062c39b8d2cbe672c1c1d0f8a6
+jss7|https://github.com/nhanth87/jss7.git|j25|05b7d4f4b1535bfa0548286eb16a8bcd030f108f
 
-jain-slee|https://github.com/nhanth87/jain-slee.git|micro-jainslee-2|75e1bf99eca647fb13cbbf4176cf3ea80a16c558
+jain-slee|https://github.com/nhanth87/jain-slee.git|micro-jainslee-2|0795cab7157fd8d54a70f7dba157d592a6b3b5af
 
 corsac-diameter|https://github.com/mobius-software-ltd/corsac-diameter.git|diameter-parent-10.0.0-41|0bc4629186a7153ab365568c3c8d7e340c77d862
 
@@ -45,6 +45,19 @@ corsac-diameter|https://github.com/mobius-software-ltd/corsac-diameter.git|diame
 #   The SHA above is the upstream "prepare for next development iteration" commit
 #   whose pom.xml literally reads 10.0.0-41-SNAPSHOT. We install it AS-IS — we are
 #   not rewriting version coordinates to fake a release.
+#
+# NOTE on the version bump (2026-12-07) — sctp 2.27.35 + jSS7 9.2.14-j25 + micro-jainslee 1.2.4-SNAPSHOT:
+#     sctp       f444f59a7  master  2.27.35 (an accepted association no longer gets an
+#                           SO_RCVBUF above its window; TestNG at test scope)
+#     jss7       05b7d4f4b  j25  9.2.14-j25 on sctp 2.27.35: per-dialog admission of an incoming
+#                           TC-BEGIN (TcapDialogAdmission, 9.2.13), m3ua.heartbeatTime applied
+#                           (9.2.14; it was read and ignored: 10 s whatever the JSON said),
+#                           ss7-config SCTP socket buffers and TCAP dialog id range
+#     jain-slee  0795cab71  micro-jainslee-2  1.2.4-SNAPSHOT, ra-jss7 ss7.version 9.2.14-j25:
+#                           a dialog's state is released with the dialog, overload control,
+#                           router back-pressure, and the core fix for one MO request handled
+#                           by two SBB entities (dca76f9f3)
+#   ussdgw's pom.xml carries microjainslee.version=1.2.4-SNAPSHOT and sctp.version=2.27.35.
 #
 # NOTE on the version bump (2026-11-19) — sctp 2.27.34 + jSS7 9.2.11-j25:
 #     sctp       954f3bc76  fix/2.27.34-write-drop  2.27.34, every module (2.27.33 + 1: a full

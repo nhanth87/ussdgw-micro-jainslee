@@ -16,12 +16,13 @@
         <maven.compiler.target>25</maven.compiler.target>
         <maven.compiler.release>25</maven.compiler.release>
         <quarkus.platform.version>3.40.1.2</quarkus.platform.version>
-        <microjainslee.version>1.2.2-SNAPSHOT</microjainslee.version>
-        <!-- 2.27.34: a full send buffer (peer a_rwnd 0) no longer drops the M3UA message. Keep in step with jSS7 9.2.11-j25 / ra-jss7. -->
-        <sctp.version>2.27.34</sctp.version>
+        <microjainslee.version>1.2.4-SNAPSHOT</microjainslee.version>
+        <!-- 2.27.35: an accepted association no longer gets an SO_RCVBUF above its window (2.27.34: a full
+             send buffer no longer drops the M3UA message). Keep in step with jSS7 9.2.14-j25 / ra-jss7. -->
+        <sctp.version>2.27.35</sctp.version>
         <jackson.version>2.23.0</jackson.version>
         <log4j.version>2.26.1</log4j.version>
-        <!-- micro-jainslee (jainslee-cluster / jainslee-profile-infinispan) 1.2.2-SNAPSHOT is
+        <!-- micro-jainslee (jainslee-cluster / jainslee-profile-infinispan) 1.2.4-SNAPSHOT is
              built against ISPN 15.2.6.Final (jainslee-pom). The Quarkus BOM manages
              infinispan-commons to 16.x, which removes StreamingMarshaller and kills
              ClusterManager at construction (GMLC hit the same Attribute.set skew). -->
