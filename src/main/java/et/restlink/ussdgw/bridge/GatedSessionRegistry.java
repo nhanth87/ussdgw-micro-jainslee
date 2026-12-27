@@ -1,11 +1,16 @@
 package et.restlink.ussdgw.bridge;
 
+import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
+
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -21,16 +26,42 @@ public class GatedSessionRegistry {
 
     /** Default retention for a gated hint (classic bridgeStateTtlSec-ish). */
     public static final long DEFAULT_TTL_MS = 180_000L;
-    /** Hard bound: hints are best-effort telemetry, never an unbounded leak (P1-9). */
+    /**
+     * Default bound: hints are best-effort, never an unbounded leak (P1-9). A production host
+     * raises it ({@code ussd.bridge.gated-max-entries}): with a stalled AS every session is gated,
+     * 5k TPS x the 180 s TTL is ~900k hints.
+     */
     public static final int MAX_ENTRIES = 10_000;
 
     private final ConcurrentHashMap<String, GatedSessionMeta> byCorr = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> msisdnScToCorr = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> jsessionToCorr = new ConcurrentHashMap<>();
+    /** Stamp order, oldest first: at the cap the head goes, in O(1). May hold already-gone ids. */
+    private final ConcurrentLinkedQueue<String> order = new ConcurrentLinkedQueue<>();
+    private final AtomicLong evicted = new AtomicLong();
     private volatile long ttlMs = DEFAULT_TTL_MS;
+    private volatile int maxEntries = MAX_ENTRIES;
+    private volatile long lastCapWarnMs;
+
+    @ConfigProperty(name = "ussd.bridge.gated-max-entries", defaultValue = "10000")
+    int configuredMaxEntries = MAX_ENTRIES;
+
+    @PostConstruct
+    void init() {
+        setMaxEntries(configuredMaxEntries);
+    }
 
     public void setTtlMs(long ttlMs) {
         this.ttlMs = Math.max(1_000L, ttlMs);
+    }
+
+    public void setMaxEntries(int maxEntries) {
+        this.maxEntries = Math.max(100, maxEntries);
+    }
+
+    /** Hints dropped at the cap since boot (status / metrics). */
+    public long evictedCount() {
+        return evicted.get();
     }
 
     public void stamp(GatedSessionMeta meta) {
@@ -38,18 +69,21 @@ public class GatedSessionRegistry {
             return;
         }
         String corr = meta.correlationId().trim();
-        if (!byCorr.containsKey(corr) && byCorr.size() >= MAX_ENTRIES) {
-            sweepExpired();
-            if (!byCorr.containsKey(corr) && byCorr.size() >= MAX_ENTRIES) {
-                evictOne();
+        // At the cap the oldest stamp goes, in O(1). It used to sweep and then scan the whole map
+        // on EVERY stamp (plus a WARN line each): with a stalled AS that is every session.
+        if (!byCorr.containsKey(corr)) {
+            while (byCorr.size() >= maxEntries && evictOldest()) {
+                // keep going until there is room
             }
         }
         GatedSessionMeta prior = byCorr.put(corr, meta);
         if (prior != null) {
             dropSecondary(prior);
+        } else {
+            order.add(corr);
         }
         indexSecondary(meta);
-        LOG.info("Gated session stamped corr={} reason={} jsession={} gateMs={} ewmaMs={}",
+        LOG.debug("Gated session stamped corr={} reason={} jsession={} gateMs={} ewmaMs={}",
                 corr, meta.gateReason(), meta.jsessionId(), meta.gateMs(), meta.observedEwmaMs());
     }
 
@@ -120,26 +154,36 @@ public class GatedSessionRegistry {
                 dropSecondary(m);
             }
         }
+        // Forget ids that left the map (taken, swept) so the order queue stays bounded.
+        order.removeIf(c -> !byCorr.containsKey(c));
     }
 
-    /** Last resort at the cap: drop one arbitrary entry (oldest-first is best-effort). */
-    private void evictOne() {
-        Iterator<Map.Entry<String, GatedSessionMeta>> it = byCorr.entrySet().iterator();
-        Map.Entry<String, GatedSessionMeta> oldest = null;
-        while (it.hasNext()) {
-            Map.Entry<String, GatedSessionMeta> e = it.next();
-            if (oldest == null || e.getValue().stampedAtMs() < oldest.getValue().stampedAtMs()) {
-                oldest = e;
+    /**
+     * Drop the oldest live stamp. Ids already taken or swept are skipped on the way.
+     *
+     * @return false when nothing is left to drop
+     */
+    private boolean evictOldest() {
+        String head;
+        while ((head = order.poll()) != null) {
+            GatedSessionMeta m = byCorr.remove(head);
+            if (m != null) {
+                dropSecondary(m);
+                evicted.incrementAndGet();
+                long now = System.currentTimeMillis();
+                if (now - lastCapWarnMs > 10_000L) {
+                    lastCapWarnMs = now;
+                    LOG.warn("GatedSessionRegistry at cap {} — evicting oldest hints ({} so far)",
+                            maxEntries, evicted.get());
+                }
+                return true;
             }
         }
-        if (oldest != null && byCorr.remove(oldest.getKey(), oldest.getValue())) {
-            dropSecondary(oldest.getValue());
-            LOG.warn("GatedSessionRegistry at cap {} — evicted oldest corr={}",
-                    MAX_ENTRIES, oldest.getKey());
-        }
+        return false;
     }
 
     public void clear() {
+        order.clear();
         byCorr.clear();
         msisdnScToCorr.clear();
         jsessionToCorr.clear();

@@ -11,6 +11,31 @@ not TCAP messages.
 
 ---
 
+## 0. Status 2026-12-27 — production (prod profile, 30 CPU / 128 GB)
+
+Checked in code and in the merged `docker stack config` (prod overlay over `stack.yml`, `.env`
+sourced like `full-build.sh` does), not from this document's older text.
+
+| Item | State | Where |
+|------|-------|-------|
+| `event-delivery=async-commit` (build time) | done | `build/application.properties` |
+| C1 `ussdUser` bound | **done today**: 30 s sweep, TTL 1 h, cap 2M | `UssdUserProfileStore.sweep` |
+| C2 SLEE trace level on prod | **fixed today**: was INFO on prod (`.env` won); now WARN | `stack.prod.yml` `USSD_PROD_LOG_SLEE_LEVEL` |
+| C2 per-session INFO lines (EWMA seed, menu state, gated stamp) | **done today**: DEBUG | store / registry |
+| C3 global monitor on store call | done (volatile fast path) | `VirtualSessionStore`, `UssdUserProfileStore` |
+| C5 per-MSISDN trim off the hot path | done (30 s tick) | `BridgeGateScheduler` |
+| C7 NI park / gated registry bounded + swept | done; gated cap **O(1) eviction + configurable today** (was O(n) x2 per stamp at the cap) | `GatedSessionRegistry`, `ussd.bridge.gated-max-entries` (prod 1M) |
+| Overload control | **on for prod/5k today** (key was literal, env could not reach it) | `USSD_SS7_OVERLOAD_CONTROL=true` |
+| Heap 40g ZGC, 20 CPU / 64 GB, nofile 1M | done | `stack.prod.yml`, `ussdgw-prod.env` |
+| HTTP client pool 12288, AS answer floor 30 s | done | `ussdgw-prod.env`, `UssdConfigService.AS_ANSWER_MIN_MS` |
+| C8 AS client wait-queue bound | **open**: Vert.x wait queue is unbounded; bounded in time by the 30 s request timeout (5k/s x 30 s ≈ 150k queued bodies, ~100 MB) | ra-http-client (micro-jainslee) |
+| `tcap.maxDialogs` | **open, operator file**: 50000 in the Digicom seed; multimenu at 5k needs ~150k-200k → set 262144 in the prod SS7 JSON | operator `configs/ss7-*.json` |
+| CDR_ASYNC non-blocking | open (drops are counted: `cdr.file.dropped`); ClickHouse is the 3-month store | `log4j2.xml` |
+| C4 full-row republish, C6 CDR ring rollup, C9 metrics | not re-checked today | §4 |
+| **5k TPS measured** | **no**. One node measured 1.5 ms CPU/session (≈ 8 cores for 5k) and 2500 TPS on 4 cores with overload control shedding, 0 lost. 5k needs the §8 run on the prod-sized host + a load host | §8 |
+
+Hardware is enough on paper (≈ 8–12 cores of 20). It is not production-proven until §8 passes.
+
 ## 1. Target host and resource split
 
 Production host: **128 GiB RAM, 32 logical CPUs**.

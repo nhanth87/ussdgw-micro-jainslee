@@ -19,6 +19,9 @@ services:
     environment:
       USSD_XMS: 40g
       USSD_XMX: 40g
+      # SLEE boundary trace at WARN for multi-k TPS (capacity_5k_tps.md C2). INFO would
+      # emit tens of thousands of lines/s through the async appender and burn CPU.
+      USSD_LOG_SLEE_LEVEL: WARN
     ulimits:
       nofile:
         soft: 1048576

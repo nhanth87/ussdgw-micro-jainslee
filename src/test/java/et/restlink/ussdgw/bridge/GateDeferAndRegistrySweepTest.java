@@ -280,4 +280,22 @@ class GateDeferAndRegistrySweepTest {
                     .toList();
         }
     }
+
+    @Test
+    void atTheCapTheOldestHintGoesAndStampingStaysCheap() {
+        GatedSessionRegistry capped = new GatedSessionRegistry();
+        capped.setMaxEntries(1_000);
+        long t0 = System.nanoTime();
+        for (int i = 0; i < 200_000; i++) {
+            capped.stamp(GatedSessionMeta.niPark("c-" + i, null, 25_000L, null, 0,
+                    "2519" + i, "*1#", "vs"));
+        }
+        long ms = (System.nanoTime() - t0) / 1_000_000;
+        assertThat(capped.size()).isEqualTo(1_000);
+        assertThat(capped.peek("c-0")).as("oldest evicted").isEmpty();
+        assertThat(capped.peek("c-199999")).as("newest kept").isPresent();
+        assertThat(capped.evictedCount()).isEqualTo(199_000);
+        // was O(n) sweep + O(n) scan per stamp at the cap: 200k stamps took minutes
+        assertThat(ms).isLessThan(5_000);
+    }
 }

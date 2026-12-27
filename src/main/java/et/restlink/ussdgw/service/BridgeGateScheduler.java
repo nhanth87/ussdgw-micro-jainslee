@@ -68,6 +68,7 @@ public class BridgeGateScheduler {
     @Inject et.restlink.ussdgw.bridge.GatedSessionRegistry gatedSessions;
     @Inject et.restlink.ussdgw.api.classic.ClassicNiHttpPark niHttpPark;
     @Inject et.restlink.ussdgw.bridge.NiPushRetryRegistry niPushRetries;
+    @Inject et.restlink.ussdgw.profile.UssdUserProfileStore userProfiles;
 
     @ConfigProperty(name = "ussd.bridge.gate-tick-ms", defaultValue = "100")
     long gateTickMsProp;
@@ -209,6 +210,14 @@ public class BridgeGateScheduler {
             adaptive.trimMsisdn();
         } catch (Throwable t) {
             LOG.warn("AdaptiveTimeout per-MSISDN trim failed: {}", t.toString());
+        }
+        // ussdUser holds one row per subscriber ever seen: bound it by age and count.
+        try {
+            if (userProfiles != null) {
+                userProfiles.sweep(System.currentTimeMillis());
+            }
+        } catch (Throwable t) {
+            LOG.warn("ussdUser sweep failed: {}", t.toString());
         }
     }
 

@@ -170,6 +170,37 @@ class UssdUserProfileStoreTest {
         assertThat(store.get("251911000002")).isEmpty();
     }
 
+    @Test
+    void sweepDropsRowsOlderThanTtlAndThenTheOldestAboveTheCap() {
+        set(store, "profileTtlMs", 60_000L);
+        set(store, "maxProfiles", 2);
+        for (int i = 1; i <= 4; i++) {
+            store.recordMap2Map("25191100000" + i, new UssdUserProfileStore.Map2MapTxSnapshot(
+                    "corr-" + i, "*804#", null, null, null, "responded", null, null, 0, null));
+        }
+        long now = System.currentTimeMillis();
+        // row 1: stale (older than the TTL); rows 2..4 fresh, 2 the least recent
+        stamp("251911000001", now - 120_000L);
+        stamp("251911000002", now - 30_000L);
+        stamp("251911000003", now - 20_000L);
+        stamp("251911000004", now - 10_000L);
+        assertThat(store.size()).isEqualTo(4);
+
+        int removed = store.sweep(now);
+
+        assertThat(removed).isEqualTo(2);
+        assertThat(store.size()).isEqualTo(2);
+        assertThat(store.get("251911000001")).as("stale").isEmpty();
+        assertThat(store.get("251911000002")).as("oldest above the cap").isEmpty();
+        assertThat(store.get("251911000003")).isPresent();
+        assertThat(store.get("251911000004")).isPresent();
+        assertThat(store.sweep(now)).as("nothing left to drop").isZero();
+    }
+
+    private void stamp(String msisdn, long atMs) {
+        store.get(msisdn).orElseThrow().setLastUpdatedAtMs(atMs);
+    }
+
     private static void set(Object target, String field, Object value) {
         try {
             Class<?> c = target.getClass();

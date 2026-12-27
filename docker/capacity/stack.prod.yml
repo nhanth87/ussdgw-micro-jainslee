@@ -26,7 +26,9 @@ services:
     environment:
       USSD_XMS: 40g
       USSD_XMX: 40g
-      USSD_LOG_SLEE_LEVEL: ${USSD_LOG_SLEE_LEVEL:-WARN}
+      # Its own variable: full-build.sh loads docker/.env, whose USSD_LOG_SLEE_LEVEL=INFO is the
+      # TEST profile's value, so ${USSD_LOG_SLEE_LEVEL:-WARN} here always came out INFO.
+      USSD_LOG_SLEE_LEVEL: ${USSD_PROD_LOG_SLEE_LEVEL:-WARN}
     ulimits:
       nofile:
         soft: 1048576

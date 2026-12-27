@@ -16,7 +16,12 @@ import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
+
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -66,7 +71,20 @@ public class UssdUserProfileStore {
 
     @Inject MicroSleeContainer container;
 
+    /**
+     * A row nobody touched for this long is dropped by {@link #sweep}. The row only seeds the next
+     * MO's EWMA and keeps the last MAP2MAP / menu snapshot, so losing an old one costs nothing.
+     * Without a bound the table grows by one row per distinct subscriber, forever (heap OOM).
+     */
+    @ConfigProperty(name = "ussd.user.profile-ttl-ms", defaultValue = "3600000")
+    long profileTtlMs = 3_600_000L;
+
+    /** Hard cap on rows; above it the least recently updated rows go first. */
+    @ConfigProperty(name = "ussd.user.max-profiles", defaultValue = "2000000")
+    int maxProfiles = 2_000_000;
+
     private volatile boolean tableReady;
+    private volatile long lastSweepRemoved;
 
     @PostConstruct
     void init() {
@@ -166,7 +184,7 @@ public class UssdUserProfileStore {
         }
         try {
             putMenuState(key, snap, 0);
-            LOG.info(
+            LOG.debug(
                     "ussdUser menu-state msisdn={} gen={} digit={} asAction={} menu={} corr={} dialogId={} sc={}",
                     key,
                     snap.generation(),
@@ -177,7 +195,7 @@ public class UssdUserProfileStore {
                     snap.dialogId() == null ? "-" : snap.dialogId(),
                     snap.shortCode() == null ? "-" : snap.shortCode());
         } catch (Throwable t) {
-            LOG.info("ussdUser menu-state FAILED msisdn={} gen={} reason={}",
+            LOG.warn("ussdUser menu-state FAILED msisdn={} gen={} reason={}",
                     key, snap.generation(), t.toString());
         }
     }
@@ -188,38 +206,38 @@ public class UssdUserProfileStore {
      */
     public boolean seedAdaptiveFromProfile(AdaptiveTimeout adaptive, String msisdn, int networkId) {
         if (adaptive == null) {
-            LOG.info("ussdUser EWMA-seed skip msisdn={} reason=no-adaptive net={}",
+            LOG.debug("ussdUser EWMA-seed skip msisdn={} reason=no-adaptive net={}",
                     AdaptiveTimeout.normalizeMsisdn(msisdn), networkId);
             return false;
         }
         String key = AdaptiveTimeout.normalizeMsisdn(msisdn);
         if (key == null) {
-            LOG.info("ussdUser EWMA-seed skip msisdn=- reason=blank-msisdn net={}", networkId);
+            LOG.debug("ussdUser EWMA-seed skip msisdn=- reason=blank-msisdn net={}", networkId);
             return false;
         }
         if (adaptive.isMsisdnSeeded(key)) {
-            LOG.info("ussdUser EWMA-seed skip msisdn={} reason=already-seeded net={} observedMs={}",
+            LOG.debug("ussdUser EWMA-seed skip msisdn={} reason=already-seeded net={} observedMs={}",
                     key, networkId, Math.round(adaptive.observedLatencyMs(networkId, key)));
             return false;
         }
         Optional<UssdUserProfile> opt = get(key);
         if (opt.isEmpty()) {
-            LOG.info("ussdUser EWMA-seed skip msisdn={} reason=no-profile net={}", key, networkId);
+            LOG.debug("ussdUser EWMA-seed skip msisdn={} reason=no-profile net={}", key, networkId);
             return false;
         }
         Long ewma = opt.get().getLastEwmaMs();
         if (ewma == null || ewma <= 0L) {
-            LOG.info("ussdUser EWMA-seed skip msisdn={} reason=no-lastEwmaMs net={}", key, networkId);
+            LOG.debug("ussdUser EWMA-seed skip msisdn={} reason=no-lastEwmaMs net={}", key, networkId);
             return false;
         }
         boolean seeded = adaptive.seedObservedMs(key, ewma);
         if (seeded) {
-            LOG.info("ussdUser EWMA-seed applied msisdn={} lastEwmaMs={} net={} gen={} digit={}",
+            LOG.debug("ussdUser EWMA-seed applied msisdn={} lastEwmaMs={} net={} gen={} digit={}",
                     key, ewma, networkId,
                     opt.get().getLastGeneration(),
                     CdrUssdSnippet.of(opt.get().getLastDigit(), 16));
         } else {
-            LOG.info("ussdUser EWMA-seed skip msisdn={} reason=seed-lost-race net={} lastEwmaMs={}",
+            LOG.debug("ussdUser EWMA-seed skip msisdn={} reason=seed-lost-race net={} lastEwmaMs={}",
                     key, networkId, ewma);
         }
         return seeded;
@@ -356,6 +374,84 @@ public class UssdUserProfileStore {
     private static void rebindLocator(ProfileFacility f) {
         if (f instanceof com.microjainslee.core.ProfileFieldAccess access) {
             com.microjainslee.core.ProfileFieldStoreLocator.set(access);
+        }
+    }
+
+    /**
+     * Drop rows older than {@code ussd.user.profile-ttl-ms}, then, while the table is still above
+     * {@code ussd.user.max-profiles}, the least recently updated ones. Runs on the 30 s
+     * housekeeping tick, never on a call path.
+     *
+     * @return rows removed
+     */
+    public int sweep(long nowMs) {
+        ProfileFacility f = facility();
+        if (f == null || !tableReady) {
+            return 0;
+        }
+        rebindLocator(f);
+        com.microjainslee.api.ProfileTable table = f.getProfileTable(UssdUserProfile.TABLE_NAME);
+        if (table == null) {
+            return 0;
+        }
+        long ttl = profileTtlMs > 0 ? profileTtlMs : 3_600_000L;
+        int cap = maxProfiles > 0 ? maxProfiles : 2_000_000;
+        long cutoff = nowMs - ttl;
+        Collection<ProfileLocalObject> rows = table.getProfiles();
+        List<long[]> keep = new ArrayList<>();
+        List<String> keepNames = new ArrayList<>();
+        int removed = 0;
+        for (ProfileLocalObject plo : rows) {
+            String name = plo.getProfileID() == null ? null : plo.getProfileID().getProfileName();
+            if (name == null) {
+                continue;
+            }
+            long at = 0L;
+            try {
+                Long v = ((UssdUserProfile) plo.getProfile()).getLastUpdatedAtMs();
+                at = v == null ? 0L : v;
+            } catch (RuntimeException e) {
+                // unreadable row: treat as oldest
+            }
+            if (at < cutoff) {
+                removed += remove(f, name);
+            } else {
+                keep.add(new long[] {at, keepNames.size()});
+                keepNames.add(name);
+            }
+        }
+        int over = keep.size() - cap;
+        if (over > 0) {
+            keep.sort((a, b) -> Long.compare(a[0], b[0]));
+            for (int i = 0; i < over; i++) {
+                removed += remove(f, keepNames.get((int) keep.get(i)[1]));
+            }
+        }
+        lastSweepRemoved = removed;
+        if (removed > 0) {
+            LOG.info("ussdUser sweep removed {} row(s) (ttlMs={} cap={} left={})",
+                    removed, ttl, cap, table.getProfileCount());
+        }
+        return removed;
+    }
+
+    /** Rows currently held (status / metrics). */
+    public int size() {
+        ProfileFacility f = facility();
+        com.microjainslee.api.ProfileTable t = f == null ? null : f.getProfileTable(UssdUserProfile.TABLE_NAME);
+        return t == null ? 0 : t.getProfileCount();
+    }
+
+    public long lastSweepRemoved() {
+        return lastSweepRemoved;
+    }
+
+    private static int remove(ProfileFacility f, String name) {
+        try {
+            f.removeProfile(new ProfileID(UssdUserProfile.TABLE_NAME, name));
+            return 1;
+        } catch (RuntimeException e) {
+            return 0;
         }
     }
 
