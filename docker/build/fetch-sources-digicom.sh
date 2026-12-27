@@ -25,7 +25,7 @@ sctp|git@github.com-digicom:digicom-et/sctp.git|master|0853f82ee0d4ba02ab922e1e0
 
 jss7|git@github.com-digicom:digicom-et/jss7.git|j25|b2fa603b462298394f30be731c087dec9a85760d
 
-jain-slee|git@github.com-digicom:digicom-et/jain-slee.git|micro-jainslee-2|b45419906917b400c702441bc8d11c3d8e34b49f
+jain-slee|git@github.com-digicom:digicom-et/jain-slee.git|micro-jainslee-2|d250f7c87436224f779517737ed2b13c523bb628
 
 corsac-diameter|git@github.com-digicom:digicom-et/corsac-diameter.git|diameter-parent-10.0.0-41|0bc4629186a7153ab365568c3c8d7e340c77d862
 

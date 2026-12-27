@@ -53,8 +53,8 @@ corsac-diameter|https://github.com/mobius-software-ltd/corsac-diameter.git|diame
 #     sctp       0853f82ee  unchanged (= master tip)    jss7  b2fa603b4  unchanged (= j25 tip)
 #   ussdgw pom: Quarkus 3.40.2.1 (Vert.x 4.5.36 = what the micro-jainslee HTTP RAs are built on),
 #   jackson 2.23.1, micrometer 1.17.4, surefire 3.7.0.
-#   docker/build/fetch-sources-digicom.sh still pins b45419906: digicom-et/jain-slee has not got
-#   d250f7c87 yet. Move it once that remote carries the commit.
+#   digicom-et/jain-slee micro-jainslee-2 fast-forwarded to d250f7c87 the same day, and
+#   docker/build/fetch-sources-digicom.sh pins it: both mirrors build the same chain.
 #
 # NOTE on the version bump (2026-12-07) — sctp 2.27.35 + jSS7 9.2.14-j25 + micro-jainslee 1.2.4-SNAPSHOT:
 #     sctp       0853f82ee  master  2.27.35 (an accepted association no longer gets an
