@@ -173,7 +173,8 @@ public class AdminCatalogHandler {
     void seedRoutingFormVars(Map<String, String> m, ShortCodeRule r,
                              AdminAuthService.Principal who) {
         boolean hopEditable = who == null || who.isAdminOrOps();
-        String ruleType = "HTTP";
+        // A new rule starts as MAP2MAP (USSD proxy to the upper node, then the AS).
+        String ruleType = r == null ? "RE_ROUTE" : "HTTP";
         String asPull = "HTTP";
         if (r != null && r.map2mapArmed()) {
             ruleType = "RE_ROUTE";
@@ -316,7 +317,9 @@ public class AdminCatalogHandler {
                 return routingRowsOk(who, "deleted - live");
             }
             String code = f.getOrDefault("shortCode", "").trim();
-            String typeRaw = f.getOrDefault("ruleType", "HTTP").trim();
+            // No ruleType given = MAP2MAP, the default rule kind (an explicit HTTP|GRPC|SIP
+            // still means a direct AS pull).
+            String typeRaw = f.getOrDefault("ruleType", "RE_ROUTE").trim();
             RuleType formType;
             try {
                 formType = RuleType.parse(typeRaw);
@@ -376,10 +379,6 @@ public class AdminCatalogHandler {
             }
             if (who != null && who.isTenantScoped()) {
                 tenantId = who.tenantId();
-            }
-            if (rerouteEnable && redirectUssd.isEmpty()) {
-                return routingRowsErr(who,
-                        "redirectUssd required when type=re-route (or Re-route=true)");
             }
             // The tenant's link network is part of the rule key: company A on network 1 and
             // company B on network 2 can both own the same short code.
@@ -613,7 +612,8 @@ public class AdminCatalogHandler {
                     .append(TD).append(">").append(esc(r.appUsername())).append("</td><td")
                     .append(TD).append(">").append(r.mark()).append("</td><td")
                     .append(TD).append(">").append(r.rerouteEnable()).append("</td><td")
-                    .append(TD).append(">").append(esc(r.redirectUssdString())).append("</td><td")
+                    .append(TD).append(">").append(r.proxiesDialUnchanged()
+                            ? "(dial as-is)" : esc(r.redirectUssdString())).append("</td><td")
                     .append(TD).append(">").append(esc(r.hopDestGt())).append("</td><td")
                     .append(TD).append(">").append(r.hopDestSsn() == null ? "" : r.hopDestSsn()).append("</td><td")
                     .append(TD).append(">").append(esc(r.hlrMode() == null ? "INHERIT" : r.hlrMode())).append("</td><td")

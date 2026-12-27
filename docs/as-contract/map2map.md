@@ -31,7 +31,7 @@ Operator law (do not regress CDR chips or AS wire):
 ```
 UE *804#  (or mark *101 → *101123456#)
   → MSC → GW          MAP processUnstructuredSS-Request
-  → MapUssdParentSbb  rule.map2mapArmed() (reroute_enable + redirect USSD)
+  → MapUssdParentSbb  rule.map2mapArmed() (reroute_enable; redirect USSD optional)
                       persist session (`adaptiveBridgeArm`); **do not** arm gate yet
   → Map2MapSbb         Case 2 hop (NO SRI / NO FAKE→MSC):
                         hop_dest_gt set → processUnstructuredSS-Request (op 59) → that GT/SSN
@@ -118,8 +118,13 @@ Full lab runbook: [`tools/map2map-lab/README.md`](../../tools/map2map-lab/README
 
 | `reroute_enable` | Behaviour |
 |------------------|-----------|
-| `false` (default) | Skip MAP2MAP — classic direct `asUrl` pull |
-| `true` + non-blank redirect USSD (`map2map_gt`) | Arm Case 2 hop then AS |
+| `false` | Skip MAP2MAP — classic direct `asUrl` pull (rule Type HTTP / GRPC / SIP) |
+| `true` + redirect USSD (`map2map_gt`) | Arm Case 2 hop with the redirect string, then AS |
+| `true` + **blank** redirect | **USSD proxy**: the subscriber's dial goes to the upper USSD/HLR unchanged, then AS |
+
+**Default since 2026-12-27:** a new rule is MAP2MAP. The Routing form starts on Type = re-route and
+an admin/API save without `ruleType` creates a re-route rule; an explicit `HTTP|GRPC|SIP` is still
+a direct pull. Rows already in the database keep their type (no migration).
 
 `bypass` is kept as a DB mirror (`bypass = NOT reroute_enable`) for transition only — prefer `reroute_enable`.
 

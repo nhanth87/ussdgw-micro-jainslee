@@ -67,10 +67,7 @@ public final class Map2MapSbb implements Sbb, SleeEventHandler {
     }
 
     private String startHop(Map2MapRequestEvent req) {
-        if (req.redirectUssd() == null || req.redirectUssd().isBlank()) {
-            failInbound(req, "MAP2MAP_NO_GT");
-            return "map2map-no-gt";
-        }
+        // Blank redirect = USSD proxy: the dial goes up unchanged (resolveHopUssd).
         String ussdCode = MapUssdParentSbb.resolveHopUssdForReq(svc(), req);
         if (ussdCode.isEmpty()) {
             failInbound(req, "MAP2MAP_NO_GT");

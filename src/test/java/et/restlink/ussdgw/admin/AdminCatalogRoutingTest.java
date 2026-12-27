@@ -138,13 +138,31 @@ class AdminCatalogRoutingTest {
     }
 
     @Test
-    void saveTypeReRouteWithoutRedirectRejected() {
+    void saveTypeReRouteWithoutRedirectIsAUssdProxy() {
         AdminHttpHandler.HttpReply r = catalog.routingPost(
                 "action=save&shortCode=%2A804%23&ruleType=RE_ROUTE&asUrl=http%3A%2F%2Fas%2Fx"
                         + "&enabled=true",
                 null);
-        assertThat(r.headers().get("HX-Trigger")).contains("error");
-        assertThat(routing.find("*804#")).isEmpty();
+        assertThat(r.headers().get("HX-Trigger")).doesNotContain("error");
+        ShortCodeRule saved = routing.find("*804#").orElseThrow();
+        assertThat(saved.map2mapArmed()).isTrue();
+        assertThat(saved.proxiesDialUnchanged()).isTrue();
+        assertThat(saved.resolveHopUssd("*804#")).isEqualTo("*804#");
+    }
+
+    @Test
+    void saveWithoutRuleTypeDefaultsToMap2Map() {
+        catalog.routingPost(
+                "action=save&shortCode=%2A805%23&asUrl=http%3A%2F%2Fas%2Fx&enabled=true", null);
+        ShortCodeRule saved = routing.find("*805#").orElseThrow();
+        assertThat(saved.rerouteEnable()).isTrue();
+        assertThat(saved.asPullType()).isEqualTo(RuleType.HTTP);
+
+        catalog.routingPost(
+                "action=save&shortCode=%2A806%23&ruleType=HTTP&asUrl=http%3A%2F%2Fas%2Fx&enabled=true",
+                null);
+        assertThat(routing.find("*806#").orElseThrow().map2mapArmed())
+                .as("explicit HTTP stays a direct pull").isFalse();
     }
 
     @Test
@@ -158,7 +176,7 @@ class AdminCatalogRoutingTest {
         Map<String, String> vars = catalog.routingPageVars(null);
         assertThat(vars.get("{{UPPER_HLR_GT}}")).isEqualTo("251971200201");
         assertThat(vars.get("{{UPPER_HLR_GT_PLACEHOLDER}}")).isEqualTo("blank → 251971200201 (HLR Face)");
-        assertThat(vars.get("{{FORM_RULE_TYPE}}")).isEqualTo("HTTP");
+        assertThat(vars.get("{{FORM_RULE_TYPE}}")).as("a new rule starts as MAP2MAP").isEqualTo("RE_ROUTE");
         assertThat(vars.get("{{FORM_HOP_DEST_GT}}")).isEqualTo("");
     }
 
@@ -307,13 +325,12 @@ class AdminCatalogRoutingTest {
     }
 
     @Test
-    void saveRerouteWithoutRedirectRejected() {
-        AdminHttpHandler.HttpReply r = catalog.routingPost(
+    void saveRerouteFlagWithoutRedirectIsAUssdProxy() {
+        catalog.routingPost(
                 "action=save&shortCode=%2A804%23&ruleType=HTTP&asUrl=http%3A%2F%2Fas%2Fx"
                         + "&enabled=true&rerouteEnable=true",
                 null);
-        assertThat(r.headers().get("HX-Trigger")).contains("error");
-        assertThat(routing.find("*804#")).isEmpty();
+        assertThat(routing.find("*804#").orElseThrow().proxiesDialUnchanged()).isTrue();
     }
 
     @Test

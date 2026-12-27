@@ -26,10 +26,25 @@ class ShortCodeRuleMap2MapTest {
     }
 
     @Test
-    void blankRedirectDisarmsEvenWhenRerouteTrue() {
+    void blankRedirectProxiesTheDialUnchanged() {
         ShortCodeRule r = ShortCodeRule.ofReroute("*804#", RuleType.HTTP, "http://as/userinfo", true,
                 null, 0, false, null, true, "  ", null);
-        assertThat(r.map2mapArmed()).isFalse();
+        assertThat(r.map2mapArmed()).isTrue();
+        assertThat(r.proxiesDialUnchanged()).isTrue();
+        assertThat(r.resolveHopUssd("*804#")).isEqualTo("*804#");
+
+        ShortCodeRule mark = ShortCodeRule.ofReroute("*804*", RuleType.HTTP, "http://as/userinfo", true,
+                null, 0, true, null, true, null, null);
+        assertThat(mark.resolveHopUssd("*804*1234#")).as("long dial kept whole").isEqualTo("*804*1234#");
+    }
+
+    @Test
+    void proxyRuleDoesNotChainOntoItself() {
+        ShortCodeRoutingService svc = new ShortCodeRoutingService();
+        svc.put(ShortCodeRule.ofReroute("*804#", RuleType.HTTP, "http://as/x", true,
+                null, 0, false, null, true, null, null));
+        assertThat(svc.resolveMap2MapHopUssd("*804#", svc.find("*804#").orElseThrow()))
+                .isEqualTo("*804#");
     }
 
     @Test

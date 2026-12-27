@@ -192,10 +192,11 @@
             <p class="text-xs uppercase tracking-wider text-ink-mute">MAP2MAP Case 2</p>
             <div>
               <label class="block text-xs uppercase tracking-wider text-ink-mute">Redirect USSD (map2map_gt)</label>
-              <input name="redirectUssd" placeholder="example *875# or *875*" value="{{FORM_REDIRECT_USSD}}"
+              <input name="redirectUssd" placeholder="blank = proxy the dial as-is, or *875# / *875*" value="{{FORM_REDIRECT_USSD}}"
                      class="mt-1 w-full rounded-md border border-ink-line bg-ink-panel px-3 py-2 font-mono text-sm focus:border-signal focus:outline-none focus:ring-1 focus:ring-signal/40"/>
               <p class="mt-1 text-xs text-ink-mute">
-                Outbound MAP hop text (not SCCP GT). Exact short → literal
+                <strong>Blank</strong> = USSD proxy: the subscriber's dial goes to the upper
+                USSD/HLR unchanged. Otherwise the outbound MAP hop text (not SCCP GT). Exact short → literal
                 (e.g. <code class="font-mono">*875#</code>). Long mark → prefix shape
                 <code class="font-mono">*875*</code> so
                 <code class="font-mono">*804*1234#</code> hops as

@@ -116,9 +116,17 @@ public record ShortCodeRule(
         return map2mapGt;
     }
 
-    /** MAP2MAP hop armed when re-route enabled and redirect USSD string configured. */
+    /**
+     * MAP2MAP hop armed when re-route is enabled. The redirect USSD is optional: blank = USSD
+     * proxy, the subscriber's own dial goes to the upper USSD/HLR unchanged.
+     */
     public boolean map2mapArmed() {
-        return rerouteEnable && map2mapGt != null && !map2mapGt.isBlank();
+        return rerouteEnable;
+    }
+
+    /** Re-route without a redirect: the dial is proxied to the upper node as it is. */
+    public boolean proxiesDialUnchanged() {
+        return rerouteEnable && (map2mapGt == null || map2mapGt.isBlank());
     }
 
     /**
@@ -245,7 +253,8 @@ public record ShortCodeRule(
                                         String redirectUssd) {
         String redirect = map2mapUssdString(redirectUssd);
         if (redirect.isEmpty()) {
-            return "";
+            // No redirect configured: USSD proxy — the dial itself is the hop string.
+            return dialedUssd == null ? "" : dialedUssd.trim();
         }
         if (!mark) {
             return redirect;
