@@ -35,7 +35,7 @@ sctp|https://github.com/nhanth87/sctp.git|master|0853f82ee0d4ba02ab922e1e022fda8
 
 jss7|https://github.com/nhanth87/jss7.git|j25|b2fa603b462298394f30be731c087dec9a85760d
 
-jain-slee|https://github.com/nhanth87/jain-slee.git|micro-jainslee-2|b45419906917b400c702441bc8d11c3d8e34b49f
+jain-slee|https://github.com/nhanth87/jain-slee.git|micro-jainslee-2|d250f7c87436224f779517737ed2b13c523bb628
 
 corsac-diameter|https://github.com/mobius-software-ltd/corsac-diameter.git|diameter-parent-10.0.0-41|0bc4629186a7153ab365568c3c8d7e340c77d862
 
@@ -45,6 +45,16 @@ corsac-diameter|https://github.com/mobius-software-ltd/corsac-diameter.git|diame
 #   The SHA above is the upstream "prepare for next development iteration" commit
 #   whose pom.xml literally reads 10.0.0-41-SNAPSHOT. We install it AS-IS — we are
 #   not rewriting version coordinates to fake a release.
+#
+# NOTE on the version bump (2026-12-27) — jain-slee d250f7c87 (tip of micro-jainslee-2), same 1.2.4-SNAPSHOT:
+#     jain-slee  d250f7c87  vendor-ras only: ra-sip-servlet (proxy mode, PRACK/UPDATE/INFO/REGISTER/
+#                           SUBSCRIBE commands), ra-diameter (request/answer correlation), ra-pfcp,
+#                           ra-gtpv2c. ussdgw uses ra-sip-servlet and ra-diameter: full suite green on it.
+#     sctp       0853f82ee  unchanged (= master tip)    jss7  b2fa603b4  unchanged (= j25 tip)
+#   ussdgw pom: Quarkus 3.40.2.1 (Vert.x 4.5.36 = what the micro-jainslee HTTP RAs are built on),
+#   jackson 2.23.1, micrometer 1.17.4, surefire 3.7.0.
+#   docker/build/fetch-sources-digicom.sh still pins b45419906: digicom-et/jain-slee has not got
+#   d250f7c87 yet. Move it once that remote carries the commit.
 #
 # NOTE on the version bump (2026-12-07) — sctp 2.27.35 + jSS7 9.2.14-j25 + micro-jainslee 1.2.4-SNAPSHOT:
 #     sctp       0853f82ee  master  2.27.35 (an accepted association no longer gets an
