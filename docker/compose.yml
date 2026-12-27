@@ -1,0 +1,176 @@
+# Digicom-ET USSDGW — Docker Compose for a host WITHOUT Swarm. Same images, host paths, secrets
+# and environment as docker/stack.yml; docker/stack.yml stays the production path
+# (docker/full-build.sh deploys it).
+#
+#   docker compose -f docker/compose.yml up -d
+#   docker compose -f docker/compose.yml -f docker/capacity/stack.prod.yml up -d   # 30 CPU / 128 GB
+#   docker compose -f docker/compose.yml down
+#
+# Image tags: docker/full-build.sh pins the *_IMAGE variables in docker/.env; compose reads that
+# file when run from docker/ (or pass --env-file docker/.env).
+#
+# Differences from stack.yml, all forced by compose itself:
+#   * network_mode: host (SCTP needs the host network; there is no swarm "host" network to join).
+#     nginx binds :80/:443 on the host directly, so it has no `ports:` (compose ignores them on
+#     the host network).
+#   * Secrets are files: SECRETS_DIR (default /srv/ussdgw/secrets) must hold ussdgw_db_password,
+#     ussdgw_pg_super_password, ussdgw_admin_key, ussdgw_clickhouse_password. Compose bind-mounts
+#     them with the HOST file's owner and mode (swarm's uid/gid/mode do not apply), so each file
+#     must be readable by the container user that reads it:
+#       ussdgw 10001 · postgres 999 · clickhouse 101   e.g. chmod 0444, or chown + 0400.
+#   * No placement / replicas / update_config (single host). Memory limits and restart policy
+#     are kept: compose v2 applies deploy.resources.limits.
+#   * depends_on waits for healthy postgres / clickhouse before ussdgw starts.
+name: ussdgw
+
+services:
+  postgres:
+    # Never a bare postgres:16 — see docker/stack.yml (no initdb role, listens on every iface).
+    image: ${POSTGRES_IMAGE:-ussdgw-postgres:latest}
+    network_mode: host
+    volumes:
+      - /srv/ussdgw/pgdata:/var/lib/postgresql/data
+    secrets:
+      - ussdgw_db_password
+      - ussdgw_pg_super_password
+    environment:
+      POSTGRES_USER: ussdgw_admin
+      POSTGRES_DB: ussdgw_admin
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+      POSTGRES_PASSWORD_FILE: /run/secrets/ussdgw_pg_super_password
+      USSD_DB_PASSWORD_FILE: /run/secrets/ussdgw_db_password
+      PGDATA: /var/lib/postgresql/data/pgdata
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ussdgw_admin -d ussdgw_admin -q"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 6
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    restart: on-failure:5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  clickhouse:
+    image: ${CLICKHOUSE_IMAGE:-ussdgw-clickhouse:latest}
+    network_mode: host
+    volumes:
+      - /srv/ussdgw/clickhouse:/var/lib/clickhouse
+    secrets:
+      - ussdgw_clickhouse_password
+    environment:
+      CLICKHOUSE_DB: ussd
+      CLICKHOUSE_USER: ussdgw
+      CLICKHOUSE_PASSWORD_FILE: /run/secrets/ussdgw_clickhouse_password
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "0"
+      TZ: UTC
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client -u ussdgw --password \"$$(cat /run/secrets/ussdgw_clickhouse_password)\" -q 'SELECT 1' >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    stop_grace_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: ${CLICKHOUSE_MEM_LIMIT:-3g}
+    restart: on-failure:5
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  ussdgw:
+    image: ${USSDGW_IMAGE:-ussdgw:latest}
+    network_mode: host
+    volumes:
+      - /srv/ussdgw/configs:/opt/ussdgw/configs
+      - /srv/ussdgw/logs:/opt/ussdgw/logs
+      - /srv/ussdgw/data:/opt/ussdgw/data
+    secrets:
+      - ussdgw_db_password
+      - ussdgw_admin_key
+      - ussdgw_clickhouse_password
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/ussdgw-healthcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      start_period: 120s
+      retries: 3
+    environment:
+      USSD_ADMIN_API_KEY_FILE: /run/secrets/ussdgw_admin_key
+      USSD_DB_PASSWORD_FILE: /run/secrets/ussdgw_db_password
+      PG_HOST: 127.0.0.1
+      PG_PORT: "5432"
+      USSD_CDR_CLICKHOUSE_ENABLED: "true"
+      USSD_CDR_CLICKHOUSE_URL: http://127.0.0.1:8123
+      USSD_CDR_CLICKHOUSE_DATABASE: ussd
+      USSD_CDR_CLICKHOUSE_USER: ussdgw
+      USSD_CDR_CLICKHOUSE_PASSWORD_FILE: /run/secrets/ussdgw_clickhouse_password
+      USSD_CDR_CLICKHOUSE_RETENTION_MONTHS: ${CDR_RETENTION_MONTHS:-3}
+      USSD_CDR_CLICKHOUSE_SPOOL_DIR: /opt/ussdgw/data/cdr-spool
+      USSD_XMS: ${USSD_XMS:-2g}
+      USSD_XMX: ${USSD_XMX:-4g}
+      USSD_LOG_SLEE_LEVEL: ${USSD_LOG_SLEE_LEVEL:-INFO}
+      TZ: Africa/Addis_Ababa
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    stop_grace_period: 60s
+    ulimits:
+      nofile:
+        soft: 1048576
+        hard: 1048576
+    deploy:
+      resources:
+        limits:
+          memory: ${USSDGW_MEM_LIMIT:-6g}
+    restart: on-failure:5
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  nginx:
+    image: ${NGINX_IMAGE:-ussdgw-nginx:latest}
+    network_mode: host
+    volumes:
+      - /srv/ussdgw/nginx/certs:/etc/nginx/certs
+    depends_on: [ussdgw]
+    cap_add:
+      - NET_BIND_SERVICE
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+    restart: on-failure:5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+secrets:
+  ussdgw_db_password:
+    file: ${SECRETS_DIR:-/srv/ussdgw/secrets}/ussdgw_db_password
+  ussdgw_pg_super_password:
+    file: ${SECRETS_DIR:-/srv/ussdgw/secrets}/ussdgw_pg_super_password
+  ussdgw_admin_key:
+    file: ${SECRETS_DIR:-/srv/ussdgw/secrets}/ussdgw_admin_key
+  ussdgw_clickhouse_password:
+    file: ${SECRETS_DIR:-/srv/ussdgw/secrets}/ussdgw_clickhouse_password

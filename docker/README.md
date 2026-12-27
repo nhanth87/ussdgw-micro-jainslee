@@ -433,6 +433,20 @@ until curl -fsS -o /dev/null http://127.0.0.1:8088/admin/status.json; do sleep 5
 
 ---
 
+### Without Swarm: `docker/compose.yml`
+
+Same images, host paths and environment as `stack.yml`, for a host that does not run Swarm:
+
+```bash
+docker compose -f docker/compose.yml --env-file docker/.env up -d
+docker compose -f docker/compose.yml -f docker/capacity/stack.prod.yml --env-file docker/.env up -d  # prod host
+```
+
+Secrets are files under `SECRETS_DIR` (default `/srv/ussdgw/secrets`), mounted with the host
+file's owner and mode — each must be readable by its reader (ussdgw 10001, postgres 999,
+clickhouse 101). Then run `./docker/prove.sh` as for a stack deploy. `full-build.sh` deploys the
+Swarm stack; compose is the manual path.
+
 ## Why host network (and why that makes this single-node)
 
 * SCTP multi-homing puts the **local IP addresses inside the INIT chunk**. A bridge network
