@@ -19,6 +19,8 @@
 #   ./docker/build/run-build.sh                       # server: persistent /srv cache
 #   SEED_FROM="$HOME/.m2/repository" ./docker/build/run-build.sh   # local: reuse ~/.m2
 #   OFFLINE=1 ./docker/build/run-build.sh             # prove the cache is complete
+#   BUILD_CPUS=2 ./docker/build/run-build.sh          # cap the builder on a host that also
+#                                                     # carries live traffic (docker --cpus)
 set -euo pipefail
 
 BUILD_ROOT="${BUILD_ROOT:-/srv/ussdgw-build}"
@@ -80,6 +82,7 @@ fi
 # --user keeps $M2/$OUT owned by the operator; without it Maven writes root-owned
 # files that the operator then cannot delete.
 exec docker run --rm \
+  ${BUILD_CPUS:+--cpus "$BUILD_CPUS"} \
   --user "$(id -u):$(id -g)" \
   -e HOME=/tmp \
   -e MAVEN_CONFIG=/tmp/.m2 \
