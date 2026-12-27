@@ -47,7 +47,7 @@ public final class ClassicDialogXmlCodec {
                 ? "unstructuredSSRequest_Request" : "unstructuredSSRequest_Response";
     }
 
-    static String digitElement() {
+    public static String digitElement() {
         return digitElement;
     }
     private static final int DCS = 15;

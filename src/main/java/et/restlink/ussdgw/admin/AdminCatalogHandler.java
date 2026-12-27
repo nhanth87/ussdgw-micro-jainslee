@@ -169,6 +169,18 @@ public class AdminCatalogHandler {
         m.put("{{FORM_WIRE_JSON_SEL}}", "JSON".equals(wire) ? " selected" : "");
     }
 
+    /**
+     * HLR mode is read by the NI / SRI paths only; a MAP2MAP rule never uses it. Say so instead
+     * of showing INHERIT, and keep a stored value visible.
+     */
+    static String hlrModeCell(ShortCodeRule r) {
+        String mode = r.hlrMode() == null || r.hlrMode().isBlank() ? null : r.hlrMode();
+        if (r.map2mapArmed()) {
+            return mode == null ? "—" : esc(mode) + " (unused)";
+        }
+        return esc(mode == null ? "INHERIT" : mode);
+    }
+
     /** Empty create form or Edit-seeded values for {@code routing.html}. */
     void seedRoutingFormVars(Map<String, String> m, ShortCodeRule r,
                              AdminAuthService.Principal who) {
@@ -187,6 +199,9 @@ public class AdminCatalogHandler {
         m.put("{{FORM_AS_PULL_TYPE}}", esc(asPull));
         m.put("{{FORM_SHORT_CODE}}", r == null ? "" : esc(nullToEmpty(r.shortCode())));
         m.put("{{FORM_AS_URL}}", r == null ? "" : esc(nullToEmpty(r.asUrl())));
+        // SIP type / SIP AS plane: asUrl is a trunkId — offer the configured trunks.
+        m.put("{{SIP_TRUNK_DATALIST}}", sipTrunks == null ? ""
+                : sipTrunks.trunkOptionsHtml(null).replace("<option value=\"\">— none —</option>", ""));
         m.put("{{FORM_NETWORK_ID}}", r == null ? "0" : Integer.toString(r.networkId()));
         m.put("{{FORM_REDIRECT_USSD}}", r == null ? "" : esc(nullToEmpty(r.redirectUssdString())));
         m.put("{{FORM_HOP_DEST_GT}}", r == null ? "" : esc(nullToEmpty(r.hopDestGt())));
@@ -616,7 +631,7 @@ public class AdminCatalogHandler {
                             ? "(dial as-is)" : esc(r.redirectUssdString())).append("</td><td")
                     .append(TD).append(">").append(esc(r.hopDestGt())).append("</td><td")
                     .append(TD).append(">").append(r.hopDestSsn() == null ? "" : r.hopDestSsn()).append("</td><td")
-                    .append(TD).append(">").append(esc(r.hlrMode() == null ? "INHERIT" : r.hlrMode())).append("</td><td")
+                    .append(TD).append(">").append(hlrModeCell(r)).append("</td><td")
                     .append(TD).append(">").append(r.enabled()).append("</td><td").append(TD).append(">");
             sb.append("<div class=\"").append(RULE_ACTIONS).append("\">")
                     .append("<form hx-post=\"/admin/routing\" hx-target=\"#rule-rows\" hx-swap=\"innerHTML\" class=\"m-0 inline\">")

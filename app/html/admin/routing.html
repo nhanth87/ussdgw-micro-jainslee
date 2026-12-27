@@ -61,12 +61,15 @@
           matches <code class="font-mono text-signal">*101#</code> and
           <code class="font-mono text-signal">*101123456#</code> (Ethiopia MO). Exact
           (mark=false) wins on equality; longest mark prefix otherwise.
-          <strong>Type = re-route</strong> = MAP2MAP Case 2: Redirect USSD + optional
+          <strong>Type = re-route</strong> (the default for a new rule) = MAP2MAP Case 2: optional
+          Redirect USSD (blank = proxy the dial unchanged) + optional
           <code class="font-mono text-signal">hop_dest_gt</code> /
           <code class="font-mono text-signal">hop_dest_ssn</code>, then AS via
           <code class="font-mono text-signal">as_url</code>.
           Blank hop dest → HLR Face <code class="font-mono text-signal">ussd.hlr.upper-gt</code>
           (SSN 6). HTTP / gRPC / SIP = direct AS pull (no Case 2 hop).
+          The hop runs for MAP MO only: a Diameter or SIP/USSI MO on a re-route rule goes
+          straight to the AS.
           Use <strong>Edit</strong> on a Live rule to seed this form (incl. hop for
           <code class="font-mono text-signal">*804#</code>). Save updates the live map.
         </p>
@@ -137,8 +140,9 @@
           </div>
           <div>
             <label class="block text-xs uppercase tracking-wider text-ink-mute">AS URL</label>
-            <input name="asUrl" required placeholder="http://as.example/ussd/pull" value="{{FORM_AS_URL}}"
+            <input name="asUrl" required list="routing-sip-trunks" placeholder="http://as.example/ussd/pull" value="{{FORM_AS_URL}}"
                    class="mt-1 w-full rounded-md border border-ink-line bg-ink-panel px-3 py-2 font-mono text-sm focus:border-signal focus:outline-none focus:ring-1 focus:ring-signal/40"/>
+            <datalist id="routing-sip-trunks">{{SIP_TRUNK_DATALIST}}</datalist>
             <p x-show="ruleType === 'RE_ROUTE'" x-cloak class="mt-1 text-xs text-ink-mute">
               After hop completes, <code class="font-mono">AsPullRouter</code> pulls this target
               on the AS plane above (HTTP URL / gRPC host|method / SIP trunkId).

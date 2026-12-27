@@ -446,6 +446,14 @@ public class UssdUserProfileStore {
         return lastSweepRemoved;
     }
 
+    public int maxProfiles() {
+        return maxProfiles > 0 ? maxProfiles : 2_000_000;
+    }
+
+    public long profileTtlMs() {
+        return profileTtlMs > 0 ? profileTtlMs : 3_600_000L;
+    }
+
     private static int remove(ProfileFacility f, String name) {
         try {
             f.removeProfile(new ProfileID(UssdUserProfile.TABLE_NAME, name));

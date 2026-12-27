@@ -101,6 +101,7 @@ public class AdminHttpHandler {
     @Inject GatedAsNotifyService gatedAsNotify;
     @Inject AppTelemetry appTelemetry;
     @Inject et.restlink.ussdgw.bridge.GatedSessionRegistry gatedSessions;
+    @Inject et.restlink.ussdgw.profile.UssdUserProfileStore userProfiles;
     @Inject et.restlink.ussdgw.api.classic.ClassicNiHttpPark niHttpPark;
     @Inject ClusterBootstrap clusterBootstrap;
 
@@ -598,6 +599,18 @@ public class AdminHttpHandler {
         if (gatedSessions != null) {
             try {
                 m.put("bridge.gated.size", gatedSessions.size());
+                m.put("bridge.gated.max", gatedSessions.maxEntries());
+                m.put("bridge.gated.evicted", gatedSessions.evictedCount());
+            } catch (RuntimeException ignored) {
+                // best-effort telemetry
+            }
+        }
+        if (userProfiles != null) {
+            try {
+                m.put("ussdUser.size", userProfiles.size());
+                m.put("ussdUser.max", userProfiles.maxProfiles());
+                m.put("ussdUser.ttlMs", userProfiles.profileTtlMs());
+                m.put("ussdUser.lastSweepRemoved", userProfiles.lastSweepRemoved());
             } catch (RuntimeException ignored) {
                 // best-effort telemetry
             }
@@ -889,7 +902,9 @@ public class AdminHttpHandler {
                 "ss7.live", "ss7.detail", "smpp.detail", "http.detail", "grpc.detail",
                 "diameter.live", "diameter.detail", "sip.live", "sip.detail",
                 "cluster.enabled", "cluster.active", "cluster.mode",
+                "ss7.overloadControl", "ss7.refusedDialogs",
                 "sessions", "bridge.count", "bridge.enabled", "scheduler.gateTicks",
+                "bridge.gated.size", "bridge.gated.evicted", "ussdUser.size",
                 "adaptive.ewma", "map2map.armed", "map2map.pending", "map2map.gatedDuringHop",
                 "map2map.timeoutAfterBridge", "scheduler.map2mapExpired"}) {
             Object v = "sessions".equals(k) ? sessions
@@ -899,6 +914,9 @@ public class AdminHttpHandler {
                     : "cluster.active".equals(k) ? (clusterBootstrap != null && clusterBootstrap.clusterActive())
                     : "cluster.mode".equals(k) ? (clusterBootstrap != null ? clusterBootstrap.clusterMode() : "OFF")
                     : "scheduler.gateTicks".equals(k) ? (bridgeGate != null ? bridgeGate.gateTicks() : 0L)
+                    : "bridge.gated.size".equals(k) ? (gatedSessions != null ? gatedSessions.size() : null)
+                    : "bridge.gated.evicted".equals(k) ? (gatedSessions != null ? gatedSessions.evictedCount() : null)
+                    : "ussdUser.size".equals(k) ? (userProfiles != null ? userProfiles.size() : null)
                     : "adaptive.ewma".equals(k) ? ewmaSnap
                     : "map2map.armed".equals(k) ? m2mArmed
                     : "map2map.pending".equals(k) ? m2mPending

@@ -42,6 +42,8 @@ public class AdminPlaneHandler {
     @Inject SipApplyService sipApply;
     @Inject SmppConfigSupport smppConfig;
     @Inject Ss7ConfigSupport ss7Config;
+    @Inject et.restlink.ussdgw.bridge.GatedSessionRegistry gatedSessions;
+    @Inject et.restlink.ussdgw.profile.UssdUserProfileStore userProfiles;
 
     public AdminHttpHandler.HttpReply ss7Get() {
         return ss7Get(null);
@@ -77,7 +79,37 @@ public class AdminPlaneHandler {
         m.put("{{ASYNC_HARD_FAIL_MSG}}", esc(config.asyncHardFailMessage()));
         m.put("{{HTTP_BRIDGE}}", String.valueOf(config.httpClientBridgeEnabled()));
         m.put("{{GRPC_BRIDGE}}", String.valueOf(config.grpcClientBridgeEnabled()));
+        m.put("{{BRIDGE_STATS}}", bridgeStatsHtml());
         return m;
+    }
+
+    /** Read-only: classic XML wire choices and the AS answer budget (HTTP page). */
+    String classicWireHtml() {
+        String digit = et.restlink.ussdgw.api.classic.ClassicDialogXmlCodec.digitElement();
+        return "<div class=\"mt-3 rounded-md border border-ink-line bg-ink-panel/60 px-3 py-2 text-xs text-ink-mute\">"
+                + "<p><span class=\"text-slate-300\">Classic XML wire:</span> appCntx networkUnstructuredSsContext_version2,"
+                + " numeric localId + correlationId; subscriber answer sent as <code class=\"font-mono\">"
+                + esc(digit) + "</code> (ussd.http.classic.digit-element)</p>"
+                + "<p><span class=\"text-slate-300\">AS answer budget:</span> "
+                + config.httpRequestTimeoutMs() + " ms per pull (never under 30000);"
+                + " parked NI HTTP answered by " + config.httpServerResponseTimeoutMs() + " ms</p></div>";
+    }
+
+    /** Read-only: bounded registries behind the bridge (Bridge page). */
+    String bridgeStatsHtml() {
+        StringBuilder sb = new StringBuilder("<p class=\"mt-1 mb-4 text-xs text-ink-mute\">");
+        if (gatedSessions != null) {
+            sb.append("Gated hints ").append(gatedSessions.size()).append(" / ")
+                    .append(gatedSessions.maxEntries()).append(" (evicted at the cap: ")
+                    .append(gatedSessions.evictedCount()).append(") · ");
+        }
+        if (userProfiles != null) {
+            sb.append("ussdUser rows ").append(userProfiles.size()).append(" / ")
+                    .append(userProfiles.maxProfiles()).append(", idle TTL ")
+                    .append(userProfiles.profileTtlMs() / 1000).append(" s (last sweep removed ")
+                    .append(userProfiles.lastSweepRemoved()).append(")");
+        }
+        return sb.append("</p>").toString();
     }
 
     public Map<String, String> ss7PageVars() {
@@ -89,7 +121,8 @@ public class AdminPlaneHandler {
         m.put("{{MAP_ENABLED}}", String.valueOf(ss7Apply.mapEnabled()));
         m.put("{{CONFIG_FILE}}", esc(ss7Apply.configFile()));
         boolean edit = canEditSs7Stack(who);
-        m.put("{{STATUS_HTML}}", edit ? ss7StatusHtml() : linkStatus.htmlPartial("ss7"));
+        m.put("{{STATUS_HTML}}", (edit ? ss7StatusHtml() : linkStatus.htmlPartial("ss7"))
+                + linkStatus.ss7OverloadHtml());
         m.put("{{CONFIG_SUMMARY}}", edit ? esc(ss7Config.propsAsJson()) : "");
         m.put("{{STACK_SUMMARY}}", edit ? ss7StackFileSummary(ss7Apply.configFile()) : "");
         m.put("{{STACK_JSON}}", edit ? esc(readStackJsonRaw(ss7Apply.configFile())) : "");
@@ -126,7 +159,7 @@ public class AdminPlaneHandler {
                     + host + ":" + port + ", not publishable)";
         }
         m.put("{{NI_PUSH_URL}}", esc(niUrl));
-        m.put("{{STATUS_HTML}}", linkStatus.htmlPartial("http"));
+        m.put("{{STATUS_HTML}}", linkStatus.htmlPartial("http") + classicWireHtml());
         m.put("{{PANEL}}", httpHtml(null));
         return m;
     }

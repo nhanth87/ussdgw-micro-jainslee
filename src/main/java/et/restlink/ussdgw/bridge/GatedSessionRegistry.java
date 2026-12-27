@@ -59,6 +59,11 @@ public class GatedSessionRegistry {
         this.maxEntries = Math.max(100, maxEntries);
     }
 
+    /** Current cap ({@code ussd.bridge.gated-max-entries}). */
+    public int maxEntries() {
+        return maxEntries;
+    }
+
     /** Hints dropped at the cap since boot (status / metrics). */
     public long evictedCount() {
         return evicted.get();

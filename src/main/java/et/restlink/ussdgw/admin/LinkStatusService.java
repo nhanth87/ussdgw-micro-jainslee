@@ -201,7 +201,8 @@ public class LinkStatusService {
         if (wantSs7) {
             boolean live = Boolean.TRUE.equals(s.get("ss7.live"));
             sb.append(planeCard("SS7", live,
-                    "raActive=" + s.get("ss7.raActive") + " · " + s.get("ss7.detail"),
+                    "raActive=" + s.get("ss7.raActive") + " · " + s.get("ss7.detail")
+                            + " · " + overloadLabel(s),
                     "/admin/ss7", "/telemetry/?tab=ss7"));
         }
         if (wantHttp) {
@@ -303,6 +304,20 @@ public class LinkStatusService {
     }
 
     /** Dashboard plane card — Open → config form; secondary Monitor Hub. */
+    /** "overload control on · refused 12" — what the SS7 RA does when the SLEE backlog fills. */
+    static String overloadLabel(Map<String, Object> s) {
+        boolean on = Boolean.TRUE.equals(s.get("ss7.overloadControl"));
+        Object refused = s.get("ss7.refusedDialogs");
+        return "overload control " + (on ? "on" : "off") + " · refused TC-BEGIN " + (refused == null ? 0 : refused);
+    }
+
+    /** One status line for the SS7 page (both the read-only and the editor view). */
+    public String ss7OverloadHtml() {
+        return "<p class=\"mt-3 rounded-md border border-ink-line bg-ink-panel/60 px-3 py-2 text-xs text-ink-mute\">"
+                + "SS7 " + overloadLabel(snapshot())
+                + " (ussd.ss7.overload-control: refuse a new TC-BEGIN while the SBB backlog is half full)</p>";
+    }
+
     private static String planeCard(String name, boolean live, String detail,
                                     String configHref, String hubHref) {
         String badge = live
