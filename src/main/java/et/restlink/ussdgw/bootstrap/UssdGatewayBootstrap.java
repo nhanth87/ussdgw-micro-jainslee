@@ -64,8 +64,11 @@ public class UssdGatewayBootstrap {
     boolean mapAutoApplyOnBoot;
     @ConfigProperty(name = "smpp.auto-apply-on-boot", defaultValue = "true")
     boolean smppAutoApplyOnBoot;
+    @ConfigProperty(name = "ussd.http.classic.digit-element", defaultValue = "response")
+    String classicDigitElement;
 
     void onStart(@Observes StartupEvent ev) {
+        et.restlink.ussdgw.api.classic.ClassicDialogXmlCodec.useDigitElement(classicDigitElement);
         teardownPlanes();
         sbbRegistration.unregisterAll();
         if (container.getState() != MicroSleeContainer.State.STARTED) {

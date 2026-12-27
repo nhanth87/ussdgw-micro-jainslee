@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<dialog type="End" appCntx="networkUnstructuredSsContext_version2" networkId="0" localId="8445136677536609807" remoteId="0" mapMessagesSize="1" prearrangedEnd="false" returnMessageOnError="false">
+	<processUnstructuredSSRequest_Response invokeId="0" dataCodingScheme="15" string="Your balance is 10.50 ETB"/>
+</dialog>

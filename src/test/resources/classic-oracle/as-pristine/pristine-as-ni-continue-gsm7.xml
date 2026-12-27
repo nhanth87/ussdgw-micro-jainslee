@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<dialog type="Continue" appCntx="networkUnstructuredSsContext_version2" networkId="0" localId="0" remoteId="0" mapMessagesSize="1" returnMessageOnError="true">
+	<unstructuredSSRequest_Request invokeId="0" dataCodingScheme="15" string="You chose 1. Balance 10 ETB&#10;0. Back">
+		<msisdn number="251911000001" nai="international_number" npi="ISDN"/>
+		<alertingPattern alertingLevel="Level1"/>
+	</unstructuredSSRequest_Request>
+</dialog>

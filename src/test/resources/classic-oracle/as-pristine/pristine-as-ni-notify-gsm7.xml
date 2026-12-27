@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<dialog type="Begin" appCntx="networkUnstructuredSsContext_version2" networkId="0" localId="0" remoteId="0" mapMessagesSize="1" customInvokeTimeout="30000" returnMessageOnError="true">
+	<unstructuredSSNotify_Request invokeId="0" dataCodingScheme="15" string="Your bundle expires on 30.12.2026 &amp; costs &lt;5 ETB&gt;">
+		<msisdn number="251911000001" nai="international_number" npi="ISDN"/>
+		<alertingPattern alertingLevel="Level1"/>
+	</unstructuredSSNotify_Request>
+</dialog>

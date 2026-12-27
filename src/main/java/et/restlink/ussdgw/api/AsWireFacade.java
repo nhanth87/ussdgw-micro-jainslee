@@ -61,6 +61,18 @@ public class AsWireFacade {
     }
 
     /**
+     * HTTP-NI: the subscriber's answer to the AS menu, for the parked AS HTTP. Classic XML carries
+     * it as {@code unstructuredSSRequest_Response}; JSON keeps the CONTINUE snapshot it always had.
+     */
+    public String encodeNiUserReply(String correlationId, String digits, AsHttpWireFormat format) {
+        AsHttpWireFormat fmt = format == null ? AsHttpWireFormat.XML : format;
+        if (fmt == AsHttpWireFormat.JSON) {
+            return encodeNiResponse(correlationId, digits, AsAction.CONTINUE, false, fmt);
+        }
+        return ClassicDialogXmlCodec.encodeNiUserReply(correlationId, digits);
+    }
+
+    /**
      * Parked NI HTTP gate expiry (or bridge-gated notify): ABORT dialog carrying
      * {@code virtualBridgeId}, AdaptiveTimeout fields, and classic {@code jsessionId}.
      */

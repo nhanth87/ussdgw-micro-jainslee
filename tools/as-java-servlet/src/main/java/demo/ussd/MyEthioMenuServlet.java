@@ -189,7 +189,8 @@ public final class MyEthioMenuServlet extends HttpServlet {
     /**
      * One USSD turn as ussdgw sends it:
      * {@code processUnstructuredSSRequest_Request} = the dial (turn 1),
-     * {@code unstructuredSSRequest_Request} = the subscriber's answer to a menu.
+     * {@code unstructuredSSRequest_Response} = the subscriber's answer to a menu (classic; older
+     * gateway builds sent {@code unstructuredSSRequest_Request}, still accepted).
      * Text and MSISDN may come as attributes or as child elements (both classic styles).
      */
     record UssdTurn(boolean isFirst, String text, String msisdn,
@@ -200,9 +201,16 @@ public final class MyEthioMenuServlet extends HttpServlet {
                 f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true); // no XXE
                 Document doc = f.newDocumentBuilder().parse(body);
                 Element first = firstElement(doc, "processUnstructuredSSRequest_Request");
-                Element op = first != null ? first : firstElement(doc, "unstructuredSSRequest_Request");
+                Element op = first != null ? first : firstElement(doc, "unstructuredSSRequest_Response");
+                if (op == null) {
+                    op = firstElement(doc, "unstructuredSSRequest_Request");
+                }
                 Element dialog = doc.getDocumentElement();
-                String corr = attrOrNull(dialog, "localId");
+                // correlationId= is the gateway's id; localId is the classic numeric dialog id.
+                String corr = attrOrNull(dialog, "correlationId");
+                if (corr == null) {
+                    corr = attrOrNull(dialog, "localId");
+                }
                 String hlr = attrOrNull(dialog, "hlrResult");
                 String hop = attrOrNull(dialog, "hopUssd");
                 if (op == null) {
@@ -210,7 +218,8 @@ public final class MyEthioMenuServlet extends HttpServlet {
                 }
                 String text = op.hasAttribute("string") ? op.getAttribute("string") : childText(op, "ussdString");
                 Element m = firstElement(op, "msisdn");
-                String msisdn = m == null ? "unknown" : m.getAttribute("number");
+                String msisdn = m != null ? m.getAttribute("number")
+                        : dialog.hasAttribute("msisdn") ? dialog.getAttribute("msisdn") : "unknown";
                 return new UssdTurn(first != null, text == null ? "" : text.trim(), msisdn, corr, hlr, hop);
             } catch (Exception e) {
                 throw new IOException("not a ussdgw <dialog> body: " + e.getMessage(), e);

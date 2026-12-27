@@ -27,7 +27,9 @@ Root is always `<dialog …>`. Common attributes (subset):
 | `type` | Informational TCAP shape: `Begin` / `Continue` / `End` / `Abort` / `Unknown` (AS usually omits) |
 | `appCntx` | MAP AC, typically `networkUnstructuredSsContext_version2` |
 | `networkId` | Multi-network id (default `0`) |
-| `localId` / `remoteId` | TCAP dialog ids (GW may map correlation into localId on pull) |
+| `localId` / `remoteId` | TCAP dialog ids — **numbers** (the classic library parses them as Long). GW sends a stable number per correlation |
+| `correlationId` | RestLink additive: the gateway correlation (UUID). A classic AS drops it on re-serialize; the HTTP exchange still ties the answer |
+| `msisdn` | RestLink additive on a digit turn (the answer element has no msisdn child) |
 | `mapMessagesSize` | Count of child MAP message elements |
 | `emptyDialogHandshake` | NI/push only — see below |
 | `prearrangedEnd` | End dialog without payload |
@@ -48,18 +50,54 @@ Child MAP elements (element or attribute style both accepted by classic):
 USSD text: child `<ussdString>…</ussdString>` or attribute `string="…"`.  
 MSISDN: `<msisdn nai="…" npi="…" number="…"/>`. DCS: `dataCodingScheme` (e.g. `15`).
 
+### What the gateway sends — checked with the classic library
+
+Every body below is parsed correctly (type, appCntx, localId, message type, DCS, text, MSISDN) by
+the Restcomm `xml-3.0.0` library (javolution) and by the `xml-7.3.1` fork the Digicom WildFly
+gateway ran — `tools/classic-xml-oracle/`, frozen in `ClassicOracleInteropTest`. Before
+2026-12-27 the strict library rejected **every** body (bare `appCntx`, UUID `localId`).
+
+| Turn | `type` | Message element |
+|------|--------|-----------------|
+| MO dial (first pull) | `Begin` | `processUnstructuredSSRequest_Request` + `<msisdn>` |
+| MO menu answer (digit pull) | `Continue` | `unstructuredSSRequest_Response` (+ `msisdn=` on `<dialog>`) |
+| HTTP-NI: subscriber answered the AS menu | `Continue` | `unstructuredSSRequest_Response` |
+| HTTP-NI: peer acked a Notify | `Continue` | `unstructuredSSNotify_Response` |
+| HTTP-NI: empty-handshake ack | `Continue` | none (`mapMessagesSize="0"`, `emptyDialogHandshake="true"`) |
+| End / Abort echo | `End` / `Abort` | `processUnstructuredSSRequest_Response` or none / `mapUserAbortChoice` |
+
+The digit turns follow the classic gateway (ChildSbb / HttpServerSbb forward the UE's own
+`UnstructuredSSResponse`; classic AS servlets switch on `MAPMessageType.unstructuredSSRequest_Response`).
+An AS written against this gateway before 2026-12-27 got `unstructuredSSRequest_Request` there:
+`ussd.http.classic.digit-element=request` restores that without a rebuild.
+
 ### Example — MO pull request (GW → AS)
 
 ```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<dialog type="Begin" appCntx="networkUnstructuredSsContext_version2"
-        networkId="0" localId="corr-1" mapMessagesSize="1"
-        returnMessageOnError="false">
-  <processUnstructuredSSRequest_Request dataCodingScheme="15" string="*100#">
+<?xml version="1.0" encoding="UTF-8" ?><dialog type="Begin" appCntx="networkUnstructuredSsContext_version2"
+    localId="8445136677536609807" correlationId="6f1c2a9e-3b7d-4c1e-9a2f-0d8e5b4c7a11" sessionId="vs-1"
+    shortCode="*804#" networkId="0" mapMessagesSize="1" returnMessageOnError="false">
+  <processUnstructuredSSRequest_Request invokeId="0" dataCodingScheme="15" string="*804#">
     <msisdn nai="international_number" npi="ISDN" number="251911000001"/>
   </processUnstructuredSSRequest_Request>
 </dialog>
 ```
+
+### Example — digit turn (GW → AS)
+
+```xml
+<?xml version="1.0" encoding="UTF-8" ?><dialog type="Continue" appCntx="networkUnstructuredSsContext_version2"
+    localId="8445136677536609807" correlationId="6f1c2a9e-3b7d-4c1e-9a2f-0d8e5b4c7a11" sessionId="vs-1"
+    shortCode="*804#" networkId="0" msisdn="251911000001" mapMessagesSize="1" returnMessageOnError="false">
+  <unstructuredSSRequest_Response invokeId="0" dataCodingScheme="15" string="1"/>
+</dialog>
+```
+
+### NI push from a classic AS
+
+A classic AS opens every NI dialog with `localId="0"` (`new XmlMAPDialog(ctx, null, null, 0L, 0L, …)`).
+A numeric `localId` is never taken as a gateway correlation — before 2026-12-27 it was, so every
+classic push shared correlation `"0"` and the second subscriber got HTTP 409.
 
 ### Example — AS CONTINUE menu
 

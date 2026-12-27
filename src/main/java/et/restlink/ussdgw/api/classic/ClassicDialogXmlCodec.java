@@ -19,7 +19,37 @@ public final class ClassicDialogXmlCodec {
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
             .build();
 
-    private static final String APP_CTX = "networkUnstructuredSsContext";
+    /**
+     * Classic {@code XmlMAPDialog.appCntx}: {@code <name>_version<N>}. The classic library splits on
+     * {@code _version}; the bare name throws {@code ArrayIndexOutOfBoundsException} in every AS
+     * linked against it (proven with xml-3.0.0 / jSS7 3.0.1336, 2026-12-27).
+     */
+    private static final String APP_CTX = "networkUnstructuredSsContext_version2";
+    /** Same prolog the classic serializer writes. */
+    private static final String PROLOG = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>";
+    /** Classic TCAP message type attribute ({@code type=}). */
+    private static final String BEGIN = "Begin";
+    private static final String CONTINUE = "Continue";
+    private static final String END = "End";
+    private static final String ABORT = "Abort";
+
+    /**
+     * Element that carries the subscriber's menu answer toward the AS. Classic = the UE's own
+     * {@code unstructuredSSRequest_Response}. {@code ussd.http.classic.digit-element=request}
+     * restores the {@code unstructuredSSRequest_Request} the gateway sent before 2026-12-27, for
+     * an AS that was written against that build (no rebuild needed: set at boot).
+     */
+    private static volatile String digitElement = "unstructuredSSRequest_Response";
+
+    /** Boot hook ({@code UssdGatewayBootstrap}): {@code response} (classic, default) or {@code request}. */
+    public static void useDigitElement(String mode) {
+        digitElement = mode != null && "request".equalsIgnoreCase(mode.trim())
+                ? "unstructuredSSRequest_Request" : "unstructuredSSRequest_Response";
+    }
+
+    static String digitElement() {
+        return digitElement;
+    }
     private static final int DCS = 15;
 
     private ClassicDialogXmlCodec() {}
@@ -32,9 +62,9 @@ public final class ClassicDialogXmlCodec {
         if (req.generation() > 0) {
             return encodeContinue(req);
         }
-        StringBuilder sb = new StringBuilder(256);
-        openDialog(sb, req, false);
-        sb.append("<processUnstructuredSSRequest_Request dataCodingScheme=\"").append(DCS)
+        StringBuilder sb = new StringBuilder(320);
+        openDialog(sb, req, BEGIN, false);
+        sb.append("<processUnstructuredSSRequest_Request invokeId=\"0\" dataCodingScheme=\"").append(DCS)
                 .append("\" string=\"").append(xmlAttr(req.ussdString())).append("\">");
         appendMsisdn(sb, req.msisdn());
         sb.append("</processUnstructuredSSRequest_Request>");
@@ -42,17 +72,22 @@ public final class ClassicDialogXmlCodec {
         return sb.toString();
     }
 
-    /** User continue pull → unstructuredSSRequest_Request. */
+    /**
+     * The subscriber answered a menu → {@code unstructuredSSRequest_Response} on a
+     * {@code type="Continue"} dialog. That is what the classic gateway forwarded (ChildSbb adds
+     * the UE's UnstructuredSSResponse to the XmlMAPDialog) and what classic AS servlets switch on
+     * ({@code MAPMessageType.unstructuredSSRequest_Response}).
+     */
     public static String encodeContinue(AsRequest req) {
         if (req == null) {
             return "<dialog/>";
         }
-        StringBuilder sb = new StringBuilder(256);
-        openDialog(sb, req, false);
-        sb.append("<unstructuredSSRequest_Request dataCodingScheme=\"").append(DCS)
-                .append("\" string=\"").append(xmlAttr(req.ussdString())).append("\">");
-        appendMsisdn(sb, req.msisdn());
-        sb.append("</unstructuredSSRequest_Request>");
+        StringBuilder sb = new StringBuilder(320);
+        openDialog(sb, req, CONTINUE, false);
+        // UnstructuredSSResponse has no msisdn: a nested <msisdn> makes the classic library fail
+        // ("Incomplete element reading"). The subscriber rides on the dialog as msisdn= instead.
+        sb.append('<').append(digitElement).append(" invokeId=\"0\" dataCodingScheme=\"").append(DCS)
+                .append("\" string=\"").append(xmlAttr(req.ussdString())).append("\"/>");
         sb.append("</dialog>");
         return sb.toString();
     }
@@ -83,10 +118,14 @@ public final class ClassicDialogXmlCodec {
                     attr(root, "virtualBridgeId"), textChild(root, "virtualBridgeId"));
             Long gateMs = parseLong(firstNonBlank(
                     attr(root, "adaptiveTimeoutMs"), textChild(root, "adaptiveTimeoutMs")));
+            // A classic AS echoes back only the numeric localId (its library drops attributes it
+            // does not know). A number is the classic TCAP dialog id, never a correlation: skip
+            // it and fall back to the correlation of the exchange the answer came back on.
             corr = firstNonBlank(
-                    attr(root, "localId"),
-                    textChild(root, "localId"),
+                    nonNumeric(attr(root, "localId")),
+                    nonNumeric(textChild(root, "localId")),
                     attr(root, "correlationId"),
+                    textChild(root, "correlationId"),
                     bridgeId,
                     sessionId,
                     corr);
@@ -131,11 +170,11 @@ public final class ClassicDialogXmlCodec {
      * so the parked AS HTTP can END / continue without waiting for AdaptiveTimeout alone.
      */
     public static String encodeNiNotifyResponse(String correlationId) {
-        StringBuilder sb = new StringBuilder(160);
-        sb.append("<dialog");
+        StringBuilder sb = new StringBuilder(200);
+        dialogHead(sb, CONTINUE, correlationId);
         appendIdentityAttrs(sb, correlationId, null, null, null, null);
-        sb.append(" mapMessagesSize=\"1\">");
-        sb.append("<unstructuredSSNotify_Response/>");
+        sb.append(" mapMessagesSize=\"1\" returnMessageOnError=\"false\">");
+        sb.append("<unstructuredSSNotify_Response invokeId=\"0\"/>");
         sb.append("</dialog>");
         return sb.toString();
     }
@@ -165,26 +204,43 @@ public final class ClassicDialogXmlCodec {
         AsAction act = action == null ? AsAction.END : action;
         StringBuilder sb = new StringBuilder(256);
         if (act == AsAction.ABORT) {
-            sb.append("<dialog");
+            dialogHead(sb, ABORT, correlationId);
             appendIdentityAttrs(sb, correlationId, sessionId, virtualBridgeId, adaptiveTimeoutMs, null,
                     jsessionId, gateReason, observedEwmaMs);
             sb.append(" mapMessagesSize=\"0\" mapUserAbortChoice=\"isUserSpecificReason\"");
             if (emptyHandshake) {
                 sb.append(" emptyDialogHandshake=\"true\"");
             }
-            sb.append("/>");
+            sb.append(" returnMessageOnError=\"false\"/>");
             return sb.toString();
         }
-        openDialog(sb, correlationId, -1, emptyHandshake, sessionId, virtualBridgeId,
-                adaptiveTimeoutMs, null, null, jsessionId, gateReason, observedEwmaMs);
         String safe = text == null ? "" : text;
-        if (act == AsAction.CONTINUE) {
-            sb.append("<unstructuredSSRequest_Request dataCodingScheme=\"").append(DCS)
-                    .append("\" string=\"").append(xmlAttr(safe)).append("\"/>");
-        } else {
-            sb.append("<processUnstructuredSSRequest_Response dataCodingScheme=\"").append(DCS)
+        // Empty handshake ack / END without text carry no MAP message (classic mapMessagesSize=0).
+        boolean noMessage = safe.isEmpty() && (emptyHandshake || act != AsAction.CONTINUE);
+        openDialog(sb, correlationId, -1, emptyHandshake, sessionId, virtualBridgeId,
+                adaptiveTimeoutMs, null, null, jsessionId, gateReason, observedEwmaMs,
+                act == AsAction.CONTINUE ? CONTINUE : END, noMessage ? 0 : 1);
+        if (!noMessage) {
+            String element = act == AsAction.CONTINUE
+                    ? "unstructuredSSRequest_Request" : "processUnstructuredSSRequest_Response";
+            sb.append('<').append(element).append(" invokeId=\"0\" dataCodingScheme=\"").append(DCS)
                     .append("\" string=\"").append(xmlAttr(safe)).append("\"/>");
         }
+        sb.append("</dialog>");
+        return sb.toString();
+    }
+
+    /**
+     * HTTP-NI: the subscriber answered the AS's menu. Classic HttpServerSbb forwarded the UE's
+     * {@code unstructuredSSRequest_Response} on a {@code type="Continue"} dialog — an AS reads the
+     * digits from that element, never from an {@code unstructuredSSRequest_Request}.
+     */
+    public static String encodeNiUserReply(String correlationId, String digits) {
+        StringBuilder sb = new StringBuilder(256);
+        openDialog(sb, correlationId, -1, false, null, null, null, null, null, null, null, null,
+                CONTINUE, 1);
+        sb.append('<').append(digitElement).append(" invokeId=\"0\" dataCodingScheme=\"").append(DCS)
+                .append("\" string=\"").append(xmlAttr(digits == null ? "" : digits)).append("\"/>");
         sb.append("</dialog>");
         return sb.toString();
     }
@@ -201,15 +257,15 @@ public final class ClassicDialogXmlCodec {
         }
         String reason = notBlank(meta.gateReason()) ? meta.gateReason().trim() : "GATED";
         Long gateMs = meta.gateMs() > 0 ? meta.gateMs() : null;
-        StringBuilder sb = new StringBuilder(320);
-        sb.append("<dialog appCntx=\"").append(APP_CTX).append('"');
+        StringBuilder sb = new StringBuilder(380);
+        dialogHead(sb, BEGIN, meta.correlationId());
         appendIdentityAttrs(sb, meta.correlationId(), meta.sessionId(), meta.virtualBridgeId(),
                 gateMs, "BRIDGE", meta.jsessionId(), reason, meta.observedEwmaMs());
         if (meta.networkId() >= 0) {
             sb.append(" networkId=\"").append(meta.networkId()).append('"');
         }
-        sb.append(" mapMessagesSize=\"1\">");
-        sb.append("<unstructuredSSNotify_Request dataCodingScheme=\"").append(DCS)
+        sb.append(" mapMessagesSize=\"1\" returnMessageOnError=\"false\">");
+        sb.append("<unstructuredSSNotify_Request invokeId=\"0\" dataCodingScheme=\"").append(DCS)
                 .append("\" string=\"").append(xmlAttr(reason)).append("\">");
         if (notBlank(meta.msisdn())) {
             appendMsisdn(sb, meta.msisdn());
@@ -226,7 +282,11 @@ public final class ClassicDialogXmlCodec {
         }
         try {
             JsonNode root = XML.readTree(body.trim());
-            String corr = firstNonBlank(attr(root, "localId"), textChild(root, "localId"));
+            // A classic AS opens every NI dialog with localId="0" (XmlMAPDialog(ctx, …, 0L, 0L, …)).
+            // A numeric localId is a TCAP dialog id, never a gateway correlation: taking it as one
+            // made every classic push share corr "0" (second subscriber → 409).
+            String corr = firstNonBlank(attr(root, "correlationId"), textChild(root, "correlationId"),
+                    nonNumeric(attr(root, "localId")), nonNumeric(textChild(root, "localId")));
             boolean handshake = boolAttr(root, "emptyDialogHandshake")
                     || "true".equalsIgnoreCase(textChild(root, "emptyDialogHandshake"));
             String notifyText = extractNamedString(root, "unstructuredSSNotify_Request");
@@ -247,13 +307,13 @@ public final class ClassicDialogXmlCodec {
 
     // --- helpers ---
 
-    private static void openDialog(StringBuilder sb, AsRequest req, boolean emptyHandshake) {
+    private static void openDialog(StringBuilder sb, AsRequest req, String type, boolean emptyHandshake) {
         openDialog(sb, req.correlationId(), req.networkId(), emptyHandshake,
                 req.sessionId(), req.virtualBridgeId(), req.adaptiveTimeoutMs(),
                 req.asMode(), null, req.jsessionId(), req.gateReason(), req.observedEwmaMs(),
                 req.shortCode(), req.originatedUssd(), req.codeKind(),
                 hlrResultForPull(req),
-                req.redirectUssd(), req.hopUssd());
+                req.redirectUssd(), req.hopUssd(), type, 1, req.msisdn());
     }
 
     /**
@@ -294,30 +354,12 @@ public final class ClassicDialogXmlCodec {
     private static void openDialog(StringBuilder sb, String localId, int networkId,
                                    boolean emptyHandshake, String sessionId,
                                    String virtualBridgeId, Long adaptiveTimeoutMs,
-                                   String asMode, Boolean async) {
-        openDialog(sb, localId, networkId, emptyHandshake, sessionId, virtualBridgeId,
-                adaptiveTimeoutMs, asMode, async, null, null, null, null, null, null, null);
-    }
-
-    private static void openDialog(StringBuilder sb, String localId, int networkId,
-                                   boolean emptyHandshake, String sessionId,
-                                   String virtualBridgeId, Long adaptiveTimeoutMs,
-                                   String asMode, Boolean async,
-                                   String jsessionId, String gateReason, Long observedEwmaMs) {
-        openDialog(sb, localId, networkId, emptyHandshake, sessionId, virtualBridgeId,
-                adaptiveTimeoutMs, asMode, async, jsessionId, gateReason, observedEwmaMs,
-                null, null, null, null);
-    }
-
-    private static void openDialog(StringBuilder sb, String localId, int networkId,
-                                   boolean emptyHandshake, String sessionId,
-                                   String virtualBridgeId, Long adaptiveTimeoutMs,
                                    String asMode, Boolean async,
                                    String jsessionId, String gateReason, Long observedEwmaMs,
-                                   String shortCode, String originatedUssd, String codeKind) {
+                                   String type, int mapMessagesSize) {
         openDialog(sb, localId, networkId, emptyHandshake, sessionId, virtualBridgeId,
                 adaptiveTimeoutMs, asMode, async, jsessionId, gateReason, observedEwmaMs,
-                shortCode, originatedUssd, codeKind, null, null, null);
+                null, null, null, null, null, null, type, mapMessagesSize, null);
     }
 
     private static void openDialog(StringBuilder sb, String localId, int networkId,
@@ -326,20 +368,9 @@ public final class ClassicDialogXmlCodec {
                                    String asMode, Boolean async,
                                    String jsessionId, String gateReason, Long observedEwmaMs,
                                    String shortCode, String originatedUssd, String codeKind,
-                                   String hlrResult) {
-        openDialog(sb, localId, networkId, emptyHandshake, sessionId, virtualBridgeId,
-                adaptiveTimeoutMs, asMode, async, jsessionId, gateReason, observedEwmaMs,
-                shortCode, originatedUssd, codeKind, hlrResult, null, null);
-    }
-
-    private static void openDialog(StringBuilder sb, String localId, int networkId,
-                                   boolean emptyHandshake, String sessionId,
-                                   String virtualBridgeId, Long adaptiveTimeoutMs,
-                                   String asMode, Boolean async,
-                                   String jsessionId, String gateReason, Long observedEwmaMs,
-                                   String shortCode, String originatedUssd, String codeKind,
-                                   String hlrResult, String redirectUssd, String hopUssd) {
-        sb.append("<dialog appCntx=\"").append(APP_CTX).append('"');
+                                   String hlrResult, String redirectUssd, String hopUssd,
+                                   String type, int mapMessagesSize, String msisdn) {
+        dialogHead(sb, type, localId);
         appendIdentityAttrs(sb, localId, sessionId, virtualBridgeId, adaptiveTimeoutMs, asMode,
                 jsessionId, gateReason, observedEwmaMs);
         if (notBlank(shortCode)) {
@@ -363,13 +394,70 @@ public final class ClassicDialogXmlCodec {
         if (networkId >= 0) {
             sb.append(" networkId=\"").append(networkId).append('"');
         }
+        if (notBlank(msisdn)) {
+            sb.append(" msisdn=\"").append(xmlAttr(msisdn)).append('"');
+        }
         if (emptyHandshake) {
             sb.append(" emptyDialogHandshake=\"true\"");
         }
         if (async != null && async) {
             sb.append(" async=\"true\"");
         }
-        sb.append('>');
+        sb.append(" mapMessagesSize=\"").append(mapMessagesSize)
+                .append("\" returnMessageOnError=\"false\">");
+    }
+
+    /**
+     * Prolog + {@code <dialog type= appCntx= localId=} the way the classic serializer opens a
+     * dialog. {@code localId} must be a number there (the library parses it as a Long), so the
+     * gateway correlation travels in {@code correlationId=} and {@code localId} is a stable
+     * 63-bit number derived from it.
+     */
+    private static void dialogHead(StringBuilder sb, String type, String correlationId) {
+        sb.append(PROLOG).append("<dialog type=\"").append(type)
+                .append("\" appCntx=\"").append(APP_CTX).append('"')
+                .append(" localId=\"").append(classicDialogId(correlationId)).append('"');
+    }
+
+    /**
+     * Numeric classic dialog id for a correlation: the number itself when it already is one,
+     * otherwise a stable positive 63-bit value (same correlation → same id on every turn).
+     */
+    static long classicDialogId(String correlationId) {
+        if (!notBlank(correlationId)) {
+            return 0L;
+        }
+        String c = correlationId.trim();
+        try {
+            return Math.max(0L, Long.parseLong(c));
+        } catch (NumberFormatException ignored) {
+            // not numeric
+        }
+        try {
+            java.util.UUID u = java.util.UUID.fromString(c);
+            return (u.getMostSignificantBits() ^ u.getLeastSignificantBits()) & Long.MAX_VALUE;
+        } catch (IllegalArgumentException ignored) {
+            // not a UUID
+        }
+        long h = 1125899906842597L;
+        for (int i = 0; i < c.length(); i++) {
+            h = 31 * h + c.charAt(i);
+        }
+        return h & Long.MAX_VALUE;
+    }
+
+    /** {@code null} for a purely numeric value (a classic TCAP dialog id), else the value. */
+    private static String nonNumeric(String v) {
+        if (!notBlank(v)) {
+            return null;
+        }
+        String t = v.trim();
+        for (int i = 0; i < t.length(); i++) {
+            if (!Character.isDigit(t.charAt(i))) {
+                return t;
+            }
+        }
+        return null;
     }
 
     private static void appendIdentityAttrs(StringBuilder sb, String localId, String sessionId,
@@ -384,7 +472,7 @@ public final class ClassicDialogXmlCodec {
                                             String asMode, String jsessionId, String gateReason,
                                             Long observedEwmaMs) {
         if (notBlank(localId)) {
-            sb.append(" localId=\"").append(xmlAttr(localId)).append('"');
+            sb.append(" correlationId=\"").append(xmlAttr(localId)).append('"');
         }
         if (notBlank(sessionId)) {
             sb.append(" sessionId=\"").append(xmlAttr(sessionId)).append('"');
@@ -652,10 +740,15 @@ public final class ClassicDialogXmlCodec {
         if (s == null) {
             return "";
         }
+        // Attribute-value normalisation turns a literal LF/CR/TAB into a space; escape them the
+        // way the classic serializer does so a multi-line menu keeps its lines.
         return s.replace("&", "&amp;")
                 .replace("\"", "&quot;")
                 .replace("<", "&lt;")
-                .replace(">", "&gt;");
+                .replace(">", "&gt;")
+                .replace("\n", "&#10;")
+                .replace("\r", "&#13;")
+                .replace("\t", "&#9;");
     }
 
     private static boolean notBlank(String s) {

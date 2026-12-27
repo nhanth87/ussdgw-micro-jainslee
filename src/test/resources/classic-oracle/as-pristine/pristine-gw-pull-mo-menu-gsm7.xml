@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<dialog type="Continue" appCntx="networkUnstructuredSsContext_version2" networkId="0" localId="8445136677536609807" remoteId="0" mapMessagesSize="1" returnMessageOnError="false">
+	<unstructuredSSRequest_Request invokeId="0" dataCodingScheme="15" string="1. Balance&#10;2. Packages&#10;3. Exit"/>
+</dialog>

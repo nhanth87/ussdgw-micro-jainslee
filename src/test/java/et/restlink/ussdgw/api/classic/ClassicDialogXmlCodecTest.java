@@ -14,7 +14,7 @@ class ClassicDialogXmlCodecTest {
         AsRequest req = new AsRequest("s1", "corr-42", "r1", 0, "251911122233", "*123#", "*123#", 7);
         String xml = ClassicDialogXmlCodec.encodePull(req);
         assertThat(xml).contains("<dialog ")
-                .contains("localId=\"corr-42\"")
+                .contains("correlationId=\"corr-42\"")
                 .contains("networkId=\"7\"")
                 .contains("processUnstructuredSSRequest_Request")
                 .contains("string=\"*123#\"")
@@ -23,11 +23,13 @@ class ClassicDialogXmlCodecTest {
     }
 
     @Test
-    void encodePullContinueUsesUnstructuredRequest() {
+    void encodePullContinueUsesUnstructuredResponse() {
         AsRequest req = new AsRequest("s1", "c", "r", 1, "2519", "1", "1", 0);
         String xml = ClassicDialogXmlCodec.encodePull(req);
-        assertThat(xml).contains("unstructuredSSRequest_Request")
+        // Classic: the subscriber's answer travels as unstructuredSSRequest_Response.
+        assertThat(xml).contains("<unstructuredSSRequest_Response")
                 .contains("string=\"1\"")
+                .contains("type=\"Continue\"")
                 .doesNotContain("processUnstructuredSSRequest_Request");
     }
 
@@ -83,9 +85,9 @@ class ClassicDialogXmlCodecTest {
     void encodeNiNotifyResponse() {
         String xml = ClassicDialogXmlCodec.encodeNiNotifyResponse("corr-ntfy");
         assertThat(xml)
-                .contains("localId=\"corr-ntfy\"")
+                .contains("correlationId=\"corr-ntfy\"")
                 .contains("mapMessagesSize=\"1\"")
-                .contains("<unstructuredSSNotify_Response/>")
+                .contains("<unstructuredSSNotify_Response invokeId=\"0\"/>")
                 .doesNotContain("unstructuredSSRequest_Request");
     }
 
@@ -116,7 +118,7 @@ class ClassicDialogXmlCodecTest {
                 "corr-meta", 5100L, "BRIDGE");
         String xml = ClassicDialogXmlCodec.encodePull(req);
         assertThat(xml)
-                .contains("localId=\"corr-meta\"")
+                .contains("correlationId=\"corr-meta\"")
                 .contains("sessionId=\"vs-1\"")
                 .contains("virtualBridgeId=\"corr-meta\"")
                 .contains("adaptiveTimeoutMs=\"5100\"")
@@ -279,7 +281,7 @@ class ClassicDialogXmlCodecTest {
                 "corr-g", "js-g", 4200L, 2800L, 0, "251911000001", "*123#", "vs-g");
         String xml = ClassicDialogXmlCodec.encodeGatedPush(meta);
         assertThat(xml)
-                .contains("localId=\"corr-g\"")
+                .contains("correlationId=\"corr-g\"")
                 .contains("sessionId=\"vs-g\"")
                 .contains("virtualBridgeId=\"corr-g\"")
                 .contains("adaptiveTimeoutMs=\"4200\"")

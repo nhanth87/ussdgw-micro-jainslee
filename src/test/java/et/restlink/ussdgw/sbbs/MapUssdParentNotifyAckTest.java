@@ -110,7 +110,7 @@ class MapUssdParentNotifyAckTest {
 
         String encoded = new AsWireFacade().encodeNiNotifyResponse(corr, AsHttpWireFormat.XML);
         assertThat(encoded)
-                .contains("localId=\"" + corr + "\"")
+                .contains("correlationId=\"" + corr + "\"")
                 .contains("unstructuredSSNotify_Response")
                 .contains("mapMessagesSize=\"1\"");
     }

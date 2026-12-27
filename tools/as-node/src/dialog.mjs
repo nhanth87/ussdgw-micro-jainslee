@@ -106,7 +106,8 @@ export function parsePullRequest(raw, contentType) {
     }
   }
 
-  const corr = attr(body, 'localId') ?? attr(body, 'correlationId') ?? '';
+  // ussdgw sends the correlation in correlationId=; localId is the classic numeric dialog id.
+  const corr = attr(body, 'correlationId') ?? attr(body, 'localId') ?? '';
   const networkId = Number(attr(body, 'networkId') ?? 0);
   const ussd =
     namedString(body, 'processUnstructuredSSRequest_Request') ??

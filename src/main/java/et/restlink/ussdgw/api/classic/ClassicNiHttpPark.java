@@ -255,7 +255,10 @@ public class ClassicNiHttpPark {
             return false;
         }
         rec.setHttpSessionId(null);
-        String body = wireFacade.encodeNiResponse(rec.correlationId(), text, act, false, rec.format());
+        // CONTINUE here = the subscriber answered the AS's menu (MS digits, lab echo).
+        String body = act == AsAction.CONTINUE
+                ? wireFacade.encodeNiUserReply(rec.correlationId(), text, rec.format())
+                : wireFacade.encodeNiResponse(rec.correlationId(), text, act, false, rec.format());
         reply(rec, httpId, 200, body);
         return true;
     }

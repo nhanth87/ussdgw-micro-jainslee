@@ -51,8 +51,8 @@ class Map2MapAsWireContractExamplesTest {
         void xmlPullMatchesReadmeShape() {
             String xml = facade.encodePullRequest(moPull(), AsHttpWireFormat.XML);
             assertThat(xml)
-                    .contains("appCntx=\"networkUnstructuredSsContext\"")
-                    .contains("localId=\"" + MO_CORR + "\"")
+                    .contains("appCntx=\"networkUnstructuredSsContext_version2\"")
+                    .contains("correlationId=\"" + MO_CORR + "\"")
                     .contains("sessionId=\"" + MO_VS + "\"")
                     .contains("virtualBridgeId=\"" + MO_CORR + "\"")
                     .contains("adaptiveTimeoutMs=\"7000\"")
@@ -277,7 +277,7 @@ class Map2MapAsWireContractExamplesTest {
         void xmlHopRespondedUsesStringAndHlrResultResponded() {
             String xml = facade.encodePullRequest(hopResponded(), AsHttpWireFormat.XML);
             assertThat(xml)
-                    .contains("localId=\"" + M2M_CORR + "\"")
+                    .contains("correlationId=\"" + M2M_CORR + "\"")
                     .contains("sessionId=\"" + M2M_VS + "\"")
                     .contains("shortCode=\"*804#\"")
                     .contains("originatedUssd=\"*804#\"")
@@ -417,8 +417,8 @@ class Map2MapAsWireContractExamplesTest {
             String digitXml = facade.encodePullRequest(digitPull, AsHttpWireFormat.XML);
             String digitJson = facade.encodePullRequest(digitPull, AsHttpWireFormat.JSON);
             assertThat(digitXml)
-                    .contains("localId=\"" + MO_CORR + "\"")
-                    .contains("unstructuredSSRequest_Request")
+                    .contains("correlationId=\"" + MO_CORR + "\"")
+                    .contains("unstructuredSSRequest_Response")
                     .contains("string=\"2\"")
                     .contains("originatedUssd=\"*100#\"")
                     .doesNotContain("processUnstructuredSSRequest_Request");
@@ -468,7 +468,7 @@ class Map2MapAsWireContractExamplesTest {
                     "2", 0, MO_CORR, 7000L, "BRIDGE").withOriginated("*100#", "SHORT");
             String digitXml = facade.encodePullRequest(digit, AsHttpWireFormat.XML);
             assertThat(digitXml)
-                    .contains("unstructuredSSRequest_Request")
+                    .contains("unstructuredSSRequest_Response")
                     .contains("string=\"2\"")
                     .doesNotContain("processUnstructuredSSRequest_Request");
             // Must not look like a fresh BEGIN after digit
@@ -652,7 +652,7 @@ class Map2MapAsWireContractExamplesTest {
                     .withMap2MapCodes("*875#", "*8775#");
             String hopXml = facade.encodePullRequest(hop, AsHttpWireFormat.XML);
             assertThat(hopXml)
-                    .contains("localId=\"" + M2M_CORR + "\"")
+                    .contains("correlationId=\"" + M2M_CORR + "\"")
                     .contains("hlrResult=\"responded\"")
                     .contains("originatedUssd=\"*804#\"")
                     .contains("string=\"" + HOP_AMHARIC + "\"");
@@ -665,7 +665,7 @@ class Map2MapAsWireContractExamplesTest {
             String digitXml = facade.encodePullRequest(digit, AsHttpWireFormat.XML);
             String digitJson = facade.encodePullRequest(digit, AsHttpWireFormat.JSON);
             assertThat(digitXml)
-                    .contains("localId=\"" + M2M_CORR + "\"")
+                    .contains("correlationId=\"" + M2M_CORR + "\"")
                     .contains("string=\"2\"")
                     .contains("originatedUssd=\"*804#\"")
                     .contains("redirectUssd=\"*875#\"")
@@ -714,13 +714,13 @@ class Map2MapAsWireContractExamplesTest {
             assertThat(contXml.action()).isEqualTo(contJson.action()).isEqualTo(AsAction.CONTINUE);
             assertThat(contXml.text()).isEqualTo(contJson.text());
 
-            // Digit continue pull (generation > 0 → unstructuredSSRequest_Request)
+            // Digit continue pull (generation > 0 → unstructuredSSRequest_Response, classic)
             AsRequest digit = new AsRequest(MO_VS, MO_CORR, MO_CORR, 1, "251911000001", "*100#",
                     "1", 0, MO_CORR, 7000L, "BRIDGE").withOriginated("*100#", "SHORT");
             String digitXml = facade.encodePullRequest(digit, AsHttpWireFormat.XML);
             String digitJson = facade.encodePullRequest(digit, AsHttpWireFormat.JSON);
             assertThat(digitXml)
-                    .contains("unstructuredSSRequest_Request")
+                    .contains("unstructuredSSRequest_Response")
                     .contains("string=\"1\"")
                     .doesNotContain("processUnstructuredSSRequest_Request");
             AsRequest digitBack = AsWireCodec.decodeRequest(
@@ -778,7 +778,7 @@ class Map2MapAsWireContractExamplesTest {
 
             String xml = facade.encodeNiGatedAbort(meta, AsHttpWireFormat.XML);
             assertThat(xml)
-                    .contains("localId=\"" + MO_CORR + "\"")
+                    .contains("correlationId=\"" + MO_CORR + "\"")
                     .contains("virtualBridgeId=\"" + MO_CORR + "\"")
                     .contains("adaptiveTimeoutMs=\"4200\"")
                     .contains("observedEwmaMs=\"2800\"")
